@@ -1,4 +1,5 @@
 software/target
+*.DS_Store
 
 # KiCad temporary / backup files
 

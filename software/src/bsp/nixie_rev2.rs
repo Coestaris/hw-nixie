@@ -7,6 +7,7 @@ use embassy_stm32::{
     dac::{DacChannel, Value},
     gpio::{Input, Level, Output, Pull, Speed},
     mode::Blocking,
+    spi::{Config as SpiConfig, Spi, mode::Master},
     usart::{Config as UartConfig, UartTx},
 };
 
@@ -34,8 +35,7 @@ pub struct Board {
     led: Output<'static>,
     buttons: [Input<'static>; 3],
     anodes: [Output<'static>; 4],
-    cathode_data: Output<'static>,
-    cathode_clock: Output<'static>,
+    cathode_spi: Spi<'static, Blocking, Master>,
     cathode_latch: Output<'static>,
     cathode_state: u16,
     boost_enable: Output<'static>,
@@ -45,7 +45,10 @@ pub struct Board {
 /// Initialize the board with the LED, tube drivers, and boost converter off.
 /// Call once at startup.
 pub fn init() -> Board {
-    let p = embassy_stm32::init(Default::default());
+    let mut config = embassy_stm32::Config::default();
+    config.rcc.msi = Some(embassy_stm32::rcc::MSIRange::RANGE32M);
+    let p = embassy_stm32::init(config);
+
     let boost_enable = Output::new(p.PA3, Level::Low, Speed::Low);
     let anodes = [
         Output::new(p.PA15, Level::Low, Speed::Low),
@@ -61,6 +64,11 @@ pub fn init() -> Board {
 
     critical_section::with(|cs| LOGGER.borrow_ref_mut(cs).uart = Some(log_uart));
 
+    // SPI defaults to mode 0, MSB first, at 1 MHz. PB12 is the GPIO latch.
+    let mut spi_config = SpiConfig::default();
+    spi_config.gpio_speed = Speed::Low;
+    let cathode_spi = Spi::new_blocking_txonly(p.SPI2, p.PB13, p.PB15, spi_config);
+
     let mut board = Board {
         led: Output::new(p.PA8, Level::Low, Speed::Low),
         buttons: [
@@ -69,8 +77,7 @@ pub fn init() -> Board {
             Input::new(p.PA6, Pull::None),
         ],
         anodes,
-        cathode_data: Output::new(p.PB15, Level::Low, Speed::Low),
-        cathode_clock: Output::new(p.PB13, Level::Low, Speed::Low),
+        cathode_spi,
         cathode_latch: Output::new(p.PB12, Level::Low, Speed::Low),
         cathode_state: 0,
         boost_enable,
@@ -139,7 +146,7 @@ impl Board {
             // Q1 sinks the current set by the divided DAC voltage and R7 from FB.
             let output_floor = FEEDBACK_V * (1.0 + UPPER_FEEDBACK_OHMS / LOWER_FEEDBACK_OHMS);
             let control_gain = UPPER_FEEDBACK_OHMS * CONTROL_DIVIDER / SENSE_OHMS;
-            let control_v = (f32::from(volts.clamp(128, 160)) - output_floor) / control_gain;
+            let control_v = (f32::from(volts.clamp(120, 180)) - output_floor) / control_gain;
             (control_v.clamp(0.0, DAC_REFERENCE_V) * DAC_MAX_CODE / DAC_REFERENCE_V + 0.5) as u16
         }));
     }
@@ -158,12 +165,9 @@ impl Board {
     fn write_cathodes(&mut self) {
         // Shift the high byte through U13 into U12, then latch both registers.
         self.cathode_latch.set_low();
-        for bit in (0..16).rev() {
-            self.cathode_data
-                .set_level((self.cathode_state & (1 << bit) != 0).into());
-            self.cathode_clock.set_high();
-            self.cathode_clock.set_low();
-        }
+        self.cathode_spi
+            .blocking_write(&self.cathode_state.to_be_bytes())
+            .expect("Rev2 cathode SPI write");
         self.cathode_latch.set_high();
         self.cathode_latch.set_low();
     }
