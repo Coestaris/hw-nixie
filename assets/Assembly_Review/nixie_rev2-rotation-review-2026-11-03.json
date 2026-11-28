@@ -3,7 +3,7 @@
   "kind": "placement_rotation_review",
   "project": "nixie_rev2",
   "board": "hardware/rev2/nixie_rev2.kicad_pcb",
-  "board_sha256": "964d850184a9c5fcb6eb14a794a06e73892e196314f0a43abdc70e20ab13b474",
+  "board_sha256": "72d7c664e5a6437f69d6ec1deb093d998097d2ae6f7cf8b76a90d7093528812a",
   "sources": [
     {
       "role": "cpl",
