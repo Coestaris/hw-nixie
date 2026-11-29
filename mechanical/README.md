@@ -10,6 +10,8 @@
 
 CAD files for a minimal safety shield around the Rev2 board’s 200 V boost converter.
 
-![Installed shield from below](../assets/shield/shield-installed.png)
+![Perspective view of the clock assembly with the shield installed](../assets/shield/shield-clock-assembly-perspective.png)
 
-![Shield placement on the underside of the board](../assets/shield/shield-underside.png)
+![Front view of the clock assembly with the shield installed](../assets/shield/shield-clock-assembly-front.png)
+
+![Interior of the shield showing the recessed cavity and mounting holes](../assets/shield/shield-interior.png)
