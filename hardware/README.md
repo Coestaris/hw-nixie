@@ -3,6 +3,7 @@
 | Board | Purpose | Design |
 | --- | --- | --- |
 | dock_rev1 | Tube carrier | [KiCad project](dock_rev1/dock_rev1.kicad_pro) |
+| dock_rev2 | Low-profile tube carrier for the Rev2 motherboard, bare-board fabrication gate passed | [KiCad project](dock_rev2/dock_rev2.kicad_pro) · [Assembly notes](dock_rev2/README.md) |
 | rev1 | Boost converter test board | [KiCad project](rev1/nixie_rev1.kicad_pro) |
 | rev2 | Four-tube clock motherboard | [KiCad project](rev2/nixie_rev2.kicad_pro) |
 

@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "part": "MDF7-3S-2.54DSA(96)",
+  "manufacturer": "Hirose Electric",
+  "manufacturer_part_code": "CL0547-0355-0-96",
+  "model": "Generated package envelope",
+  "native_source": "MDF7-3S-2.54DSA.sc",
+  "asset": "MDF7-3S-2.54DSA.stpz",
+  "source_evidence": {
+    "path": "MDF7-3S-2.54DSA%2896%29.pdf",
+    "sha256": "55dc7cab4b3e80e4d33711ea3db05748b58b2a79aa99615fb84e5f3e97aa82f3",
+    "source_url": "https://datasheet.lcsc.com/datasheet/pdf/2a5c70c5a008523fdbddd20249b1d0e0.pdf?productCode=C7225947",
+    "manufacturer_part_page": "https://www.hirose.com/en/product/p/CL0547-0355-0-96",
+    "locators": [
+      "PDF page 3: single-row receptacle dimensions, 3-position variant, (96) gold finish.",
+      "PDF page 4: single-row straight header 547-0220-1 and recommended board spacing.",
+      "PDF page 6: single-row bottom-entry mounting pattern."
+    ],
+    "nominal_dimensions_mm": {
+      "pitch": 2.54,
+      "body": [
+        7.62,
+        7.5,
+        5
+      ],
+      "solder_tail": [
+        0.76,
+        0.2,
+        3
+      ],
+      "solder_row_offset": 3,
+      "solder_row_plated_hole": 0.9,
+      "mating_row_unplated_hole": 1.2
+    },
+    "drawing_tolerances_mm": {
+      "body": [
+        0.5,
+        0.3,
+        0.3
+      ],
+      "mating_axis_from_outer_wall": [
+        1.5,
+        0.2
+      ],
+      "solder_tail": [
+        0.1,
+        0.1,
+        0.3
+      ],
+      "solder_hole": [
+        -0.05,
+        0.05
+      ],
+      "mating_hole": [
+        0,
+        0.1
+      ]
+    }
+  },
+  "coordinate_convention": {
+    "origin": "Center of mating-hole row at PCB mounting surface",
+    "axes": "KiCad local x, negated local y, positive z above the board",
+    "kicad_transform": {
+      "offset_mm": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "modeled_detail": {
+    "housing_bevel_run_mm": 4.4,
+    "housing_bevel_rise_mm": 3.0,
+    "modeled_entry_channel_width_mm": 1.0,
+    "detail_scope": "The section profile approximates the catalog drawing. The model includes the external solder tails, entry channels and housing envelope."
+  },
+  "validation": {
+    "native_source_sha256": "68a7c5a30bc306c155b53eddf11dad82ab1f5c3e1818421eb50f96718f5ff5c2",
+    "exported_asset_sha256": "852fb58516890a768662123270a946fa78732d3b5ffe230b41395eff8585a68e",
+    "closed_solids": 4,
+    "material_solids": {
+      "black polyamide housing": 1,
+      "gold-plated metal tails": 3
+    },
+    "model_bbox_mm": {
+      "min": [
+        -3.81,
+        -6,
+        -3
+      ],
+      "max": [
+        3.81,
+        1.5,
+        5
+      ]
+    },
+    "volume_mm3": 221.826,
+    "terminal_alignment": [
+      {
+        "pin": 1,
+        "model_tail_xyz_mm": [
+          -2.54,
+          -3,
+          -1.5
+        ],
+        "solder_hole_xy_mm": [
+          -2.54,
+          3
+        ],
+        "model_entry_axis_xy_mm": [
+          -2.54,
+          0
+        ],
+        "mating_hole_xy_mm": [
+          -2.54,
+          0
+        ],
+        "center_error_mm": 0
+      },
+      {
+        "pin": 2,
+        "model_tail_xyz_mm": [
+          0,
+          -3,
+          -1.5
+        ],
+        "solder_hole_xy_mm": [
+          0,
+          3
+        ],
+        "model_entry_axis_xy_mm": [
+          0,
+          0
+        ],
+        "mating_hole_xy_mm": [
+          0,
+          0
+        ],
+        "center_error_mm": 0
+      },
+      {
+        "pin": 3,
+        "model_tail_xyz_mm": [
+          2.54,
+          -3,
+          -1.5
+        ],
+        "solder_hole_xy_mm": [
+          2.54,
+          3
+        ],
+        "model_entry_axis_xy_mm": [
+          2.54,
+          0
+        ],
+        "mating_hole_xy_mm": [
+          2.54,
+          0
+        ],
+        "center_error_mm": 0
+      }
+    ],
+    "placed_render": "KiCad renders and SolidCraft orthographic views show the tails centered in the plated holes and the entry channels aligned with the unplated openings."
+  }
+}

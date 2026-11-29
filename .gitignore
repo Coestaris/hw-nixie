@@ -105,6 +105,7 @@ hardware/**/manufacturing/
 # Local infrastructure links and project catalog
 /tools
 /.codex/skills
+/.agents/skills
 /.github/infra-workflows
 /.hw-infra/
 /AGENTS.md

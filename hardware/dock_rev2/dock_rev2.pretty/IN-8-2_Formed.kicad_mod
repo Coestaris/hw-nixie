@@ -1,0 +1,189 @@
+(footprint
+	"IN-8-2_Formed"
+	(version 20241229)
+	(generator "pcbnew")
+	(layer "F.Cu")
+	(descr "IN-8-2 with inward-formed leads and a 6 mm nominal glass standoff")
+	(attr through_hole)
+	(property
+		"Reference"
+		"REF**"
+		(at 0 -3 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property
+		"Value"
+		"IN-8-2_Formed"
+		(at 0 3 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(fp_line
+		(start 0 8.1)
+		(end 0 9.4)
+		(stroke
+			(width 0.15)
+			(type default)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start -0.6 8.75)
+		(end 0 9.4)
+		(stroke
+			(width 0.15)
+			(type default)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start 0.6 8.75)
+		(end 0 9.4)
+		(stroke
+			(width 0.15)
+			(type default)
+		)
+		(layer "F.Fab")
+	)
+	(fp_circle
+		(center 0 0)
+		(end 0 9.5)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(fill no)
+		(layer "F.Fab")
+	)
+	(pad
+		"2"
+		thru_hole
+		circle
+		(at -0.976 -3.734)
+		(size 1.5 1.5)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+	(pad
+		"3"
+		thru_hole
+		circle
+		(at -2.355 -2.355)
+		(size 1.5 1.5)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+	(pad
+		"4"
+		thru_hole
+		circle
+		(at -3.734 -0.976)
+		(size 1.5 1.5)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+	(pad
+		"5"
+		thru_hole
+		circle
+		(at -3.734 0.976)
+		(size 1.5 1.5)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+	(pad
+		"6"
+		thru_hole
+		circle
+		(at -2.355 2.355)
+		(size 1.5 1.5)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+	(pad
+		"7"
+		thru_hole
+		circle
+		(at -0.976 3.734)
+		(size 1.5 1.5)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+	(pad
+		"8"
+		thru_hole
+		circle
+		(at 0.976 3.734)
+		(size 1.5 1.5)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+	(pad
+		"9"
+		thru_hole
+		circle
+		(at 2.355 2.355)
+		(size 1.5 1.5)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+	(pad
+		"10"
+		thru_hole
+		circle
+		(at 3.734 0.976)
+		(size 1.5 1.5)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+	(pad
+		"11"
+		thru_hole
+		circle
+		(at 3.734 -0.976)
+		(size 1.5 1.5)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+	(pad
+		"12"
+		thru_hole
+		circle
+		(at 2.355 -2.355)
+		(size 1.5 1.5)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+	(pad
+		"13"
+		thru_hole
+		circle
+		(at 0.976 -3.734)
+		(size 1.6 1.6)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.1)
+	)
+
+	(model
+		"${KIPRJMOD}/../../assets/Nixie/IN-8-2_Formed.stpz"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	))

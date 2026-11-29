@@ -1,0 +1,246 @@
+{
+  "schema_version": 1,
+  "part": "IN-8-2",
+  "model": "Generated envelope with a photo-based electrode assembly",
+  "native_source": "IN-8-2_Formed.sc",
+  "asset": "IN-8-2_Formed.stpz",
+  "source_evidence": [
+    {
+      "path": "IN-8-2.pdf",
+      "source_url": "https://www.tube-tester.com/sites/nixie/dat_arch/IN-8-2.pdf",
+      "sha256": "70af4cc5df0632fd8b56be140367714a3a0ecb092859281ea36651f61aa594e3",
+      "locator": "PDF pages 2 and 4, original technical data, electrode diagram and translation",
+      "facts": {
+        "glass_max_diameter_mm": 19,
+        "glass_max_height_mm": 55,
+        "digit_nominal_height_mm": 18,
+        "digit_nominal_width_mm": 12,
+        "cathodes": "Ten digits and one decimal point",
+        "missing_terminal_position": 1
+      }
+    },
+    {
+      "source_url": "https://www.tube-tester.com/sites/nixie/data/I/IN-8-2/IN-8-2-f.jpg",
+      "sha256": "23c7a1ac580585cbfafafa428a4cd40a63760b9cf89612f30c11896babb4416a",
+      "locator": "Front photograph, showing the rounded shoulder, crown tip and perforated screen"
+    },
+    {
+      "source_url": "https://www.tube-tester.com/sites/nixie/data/I/IN-8-2/IN-8-2-s.jpg",
+      "sha256": "fba42545ea6504bccbcf43f1b5db5f83438d53d980b44a12618666ed8b1c2731",
+      "locator": "Side photograph, showing the stepped seal, curved rear shield and lead exit"
+    },
+    {
+      "source_url": "https://www.tube-tester.com/sites/nixie/data/I/IN-8-2/IN-8-2-d2.jpg",
+      "sha256": "fe492738f7526483c2aa47bebc0961c5137542e5a003036d2a6913db7844d117",
+      "locator": "Close-up photograph, showing hexagonal perforations and stacked cathodes"
+    }
+  ],
+  "coordinate_convention": {
+    "origin": "Center of Dock Rev2 footprint N1 at PCB top face",
+    "model_axes": "KiCad pad-local X, negated KiCad pad-local Y, positive Z above the dock",
+    "display_direction": [
+      0,
+      -1,
+      0
+    ]
+  },
+  "model_assumptions": {
+    "glass_profile": "Photograph-based revolved shape sized to the datasheet envelope",
+    "straight_side_wall_mm": 0.78,
+    "electrodes": "Glyph outlines, depth order, spacing and internal supports are approximate reconstructions from photographs",
+    "hexagonal_anode": "Flat perforated face and curved rear shield",
+    "glass_opacity_in_solidcraft": 0.16,
+    "pcb_to_glass_base_mm": 6.0,
+    "lead_tail_below_board_mm": 0.7
+  },
+  "validation": {
+    "native_source_sha256": "bcc8e573b4b9a240fb5e4de16c19aba79aba63b7336314445b1a7dd37892a64d",
+    "exported_asset_sha256": "30fd93005fe172504d7e016309ee5f19e12d3b989d8d0a60c6ecbd73fc94666c",
+    "closed_solids_native_and_step": 53,
+    "model_bbox_mm": {
+      "min": [
+        -9.5,
+        -9.5,
+        -2.3
+      ],
+      "max": [
+        9.5,
+        9.5,
+        61.0
+      ]
+    },
+    "glass_volume_mm3": 2673.437892,
+    "lead_checks": [
+      {
+        "pin": 2,
+        "kicad_pad_local_xy_mm": [
+          -0.976,
+          -3.734
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          -0.976,
+          3.734
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      },
+      {
+        "pin": 3,
+        "kicad_pad_local_xy_mm": [
+          -2.355,
+          -2.355
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          -2.355,
+          2.355
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      },
+      {
+        "pin": 4,
+        "kicad_pad_local_xy_mm": [
+          -3.734,
+          -0.976
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          -3.734,
+          0.976
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      },
+      {
+        "pin": 5,
+        "kicad_pad_local_xy_mm": [
+          -3.734,
+          0.976
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          -3.734,
+          -0.976
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      },
+      {
+        "pin": 6,
+        "kicad_pad_local_xy_mm": [
+          -2.355,
+          2.355
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          -2.355,
+          -2.355
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      },
+      {
+        "pin": 7,
+        "kicad_pad_local_xy_mm": [
+          -0.976,
+          3.734
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          -0.976,
+          -3.734
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      },
+      {
+        "pin": 8,
+        "kicad_pad_local_xy_mm": [
+          0.976,
+          3.734
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          0.976,
+          -3.734
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      },
+      {
+        "pin": 9,
+        "kicad_pad_local_xy_mm": [
+          2.355,
+          2.355
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          2.355,
+          -2.355
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      },
+      {
+        "pin": 10,
+        "kicad_pad_local_xy_mm": [
+          3.734,
+          0.976
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          3.734,
+          -0.976
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      },
+      {
+        "pin": 11,
+        "kicad_pad_local_xy_mm": [
+          3.734,
+          -0.976
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          3.734,
+          0.976
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      },
+      {
+        "pin": 12,
+        "kicad_pad_local_xy_mm": [
+          2.355,
+          -2.355
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          2.355,
+          2.355
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      },
+      {
+        "pin": 13,
+        "kicad_pad_local_xy_mm": [
+          0.976,
+          -3.734
+        ],
+        "solidcraft_lead_center_xy_mm": [
+          0.976,
+          3.734
+        ],
+        "center_error_mm": 0.0,
+        "lead_diameter_mm": 0.5,
+        "plated_hole_diameter_mm": 1.1
+      }
+    ],
+    "placed_render": "KiCad 10.0.8 rendered the model fitted to N1. Its renderer displayed the glass as opaque.",
+    "solidcraft_render": "Transparent glass and the internal cathodes are visible on all four installed lamps."
+  }
+}

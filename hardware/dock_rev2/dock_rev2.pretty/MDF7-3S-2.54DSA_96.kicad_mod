@@ -1,0 +1,189 @@
+(footprint
+	"MDF7-3S-2.54DSA_96"
+	(version 20241229)
+	(generator "pcbnew")
+	(layer "F.Cu")
+	(descr "Hirose MDF7-3S-2.54DSA(96), 3-position bottom-entry receptacle")
+	(attr through_hole)
+	(property
+		"Reference"
+		"REF**"
+		(at 0 -3 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property
+		"Value"
+		"MDF7-3S-2.54DSA_96"
+		(at 0 3 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(fp_line
+		(start -3.81 -1.5)
+		(end 3.81 -1.5)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start 3.81 -1.5)
+		(end 3.81 6)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start 3.81 6)
+		(end -3.81 6)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start -3.81 6)
+		(end -3.81 -1.5)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start -3.81 2.54)
+		(end 3.81 2.54)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start -3.55 4.7)
+		(end -2.25 5.6)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start -4.15 -1.8)
+		(end 4.15 -1.8)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+	)
+	(fp_line
+		(start 4.15 -1.8)
+		(end 4.15 6.59)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+	)
+	(fp_line
+		(start 4.15 6.59)
+		(end -4.15 6.59)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+	)
+	(fp_line
+		(start -4.15 6.59)
+		(end -4.15 -1.8)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+	)
+	(pad
+		"1"
+		thru_hole
+		roundrect
+		(at -2.54 3)
+		(size 1.55 1.55)
+		(layers "*.Cu" "*.Mask")
+		(drill 0.9)
+		(roundrect_rratio 0.2)
+	)
+	(pad
+		"2"
+		thru_hole
+		circle
+		(at 0 3)
+		(size 1.55 1.55)
+		(layers "*.Cu" "*.Mask")
+		(drill 0.9)
+	)
+	(pad
+		"3"
+		thru_hole
+		circle
+		(at 2.54 3)
+		(size 1.55 1.55)
+		(layers "*.Cu" "*.Mask")
+		(drill 0.9)
+	)
+	(pad
+		""
+		np_thru_hole
+		circle
+		(at -2.54 0)
+		(size 1.2 1.2)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.2)
+	)
+	(pad
+		""
+		np_thru_hole
+		circle
+		(at 0 0)
+		(size 1.2 1.2)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.2)
+	)
+	(pad
+		""
+		np_thru_hole
+		circle
+		(at 2.54 0)
+		(size 1.2 1.2)
+		(layers "*.Cu" "*.Mask")
+		(drill 1.2)
+	)
+
+	(model
+		"${KIPRJMOD}/../../assets/Connector_IDC/MDF7-3S-2.54DSA.stpz"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	))
