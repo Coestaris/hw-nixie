@@ -3,18 +3,17 @@
 use core::cell::RefCell;
 
 use critical_section::{Mutex, RestoreState};
-use embassy_stm32::{
-    dac::{DacChannel, Value},
-    gpio::{Input, Level, Output, Pull, Speed},
-    mode::Blocking,
-    spi::{Config as SpiConfig, Spi, mode::Master},
-    usart::{Config as UartConfig, UartTx},
-};
+use embassy_stm32::{bind_interrupts, dac::{DacChannel, Value}, gpio::{Input, Level, Output, Pull, Speed}, mode::Blocking, spi::{Config as SpiConfig, Spi, mode::Master}, usart::{Config as UartConfig, UartTx}};
+use embassy_time::{Duration, Instant};
+
+use crate::button::Debouncer;
 
 pub use crate::{
     button::Button,
     tube::{Cathode, Tube},
 };
+
+const BUTTON_DEBOUNCE_TICKS: u64 = Duration::from_millis(20).as_ticks();
 
 #[defmt::global_logger]
 struct UartLogger;
@@ -34,6 +33,7 @@ static LOGGER: Mutex<RefCell<LoggerState>> = Mutex::new(RefCell::new(LoggerState
 pub struct Board {
     led: Output<'static>,
     buttons: [Input<'static>; 3],
+    button_states: [Debouncer; 3],
     anodes: [Output<'static>; 4],
     cathode_spi: Spi<'static, Blocking, Master>,
     cathode_latch: Output<'static>,
@@ -76,6 +76,7 @@ pub fn init() -> Board {
             Input::new(p.PA5, Pull::None),
             Input::new(p.PA6, Pull::None),
         ],
+        button_states: [Debouncer::new(false, BUTTON_DEBOUNCE_TICKS); 3],
         anodes,
         cathode_spi,
         cathode_latch: Output::new(p.PB12, Level::Low, Speed::Low),
@@ -92,14 +93,22 @@ impl Board {
         self.led.set_level(enabled.into());
     }
 
-    /// Read the current button state. The board has external pull-downs.
+    /// Sample all active-high inputs. Call regularly to advance debouncing.
+    pub fn poll_buttons(&mut self) {
+        let now_ticks = Instant::now().as_ticks();
+        for (input, state) in self.buttons.iter().zip(&mut self.button_states) {
+            state.update(input.is_high(), now_ticks);
+        }
+    }
+
+    /// Read the debounced state from the latest calls to `poll_buttons`.
     pub fn read_button(&self, button: Button) -> bool {
         let index = match button {
             Button::Plus => 0,
             Button::Minus => 1,
             Button::Set => 2,
         };
-        self.buttons[index].is_high()
+        self.button_states[index].state()
     }
 
     pub fn set_anode(&mut self, tube: Tube, enabled: bool) {

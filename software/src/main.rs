@@ -1,13 +1,15 @@
 #![no_std]
 #![no_main]
 
-use core::time::Duration;
-use defmt::export::usize;
-use defmt::info;
+use defmt::{Debug2Format, info};
 use embassy_executor::Spawner;
-use embassy_time::{Instant, Timer};
-use hw_nixie_fw::tube::{Cathode, Tube};
-use hw_nixie_fw::{bsp::nixie_rev2, indication};
+use embassy_time::{Duration, Instant};
+use hw_nixie_fw::{
+    bsp::nixie_rev2,
+    button::{Button, ButtonEvent, ButtonEventsParser},
+    indication,
+    tube::Cathode,
+};
 use panic_probe as _;
 
 #[embassy_executor::main]
@@ -17,8 +19,9 @@ pub async fn main(_spawner: Spawner) {
 
     board.set_boost_v(Some(190));
 
-    let mut index = 0;
-    let mut ts = Instant::now();
+    const LONG_PRESS: Duration = Duration::from_millis(500);
+    let mut parser = ButtonEventsParser::new(LONG_PRESS.as_ticks());
+    let index = 0;
 
     const VARIANTS: [[Cathode; 2]; 4] = [
         [Cathode::Seven, Cathode::Seven],
@@ -28,9 +31,18 @@ pub async fn main(_spawner: Spawner) {
     ];
 
     loop {
-        if ts.elapsed() > Duration::from_millis(1000).try_into().unwrap() {
-            ts = Instant::now();
-            index = (index + 1) % VARIANTS.len();
+        board.poll_buttons();
+        let events = parser.poll(Instant::now().as_ticks(), |button| {
+            board.read_button(button)
+        });
+        for (button, event) in [
+            (Button::Plus, events.plus),
+            (Button::Minus, events.minus),
+            (Button::Set, events.set),
+        ] {
+            if event != ButtonEvent::NoEvent {
+                info!("{:?}: {:?}", Debug2Format(&button), Debug2Format(&event));
+            }
         }
 
         indication::refresh(
@@ -41,6 +53,7 @@ pub async fn main(_spawner: Spawner) {
                 VARIANTS[index][0],
                 VARIANTS[index][1],
             ],
-        ).await;
+        )
+        .await;
     }
 }
