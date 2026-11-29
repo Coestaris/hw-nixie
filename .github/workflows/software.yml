@@ -1,0 +1,40 @@
+name: Firmware CI
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'software/**'
+      - '.github/workflows/software.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: software
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --target thumbv6m-none-eabi
+      - name: Check formatting
+        run: cargo +stable fmt --all -- --check
+      - name: Run Clippy
+        run: cargo +stable clippy --locked --target thumbv6m-none-eabi -- -D warnings
+      - name: Run unit tests
+        run: cargo +stable test --locked --lib --target host-tuple
+      - name: Build release firmware
+        run: cargo +stable build --locked --release --target thumbv6m-none-eabi --bin hw-nixie-fw
+      - name: Upload firmware ELF
+        uses: actions/upload-artifact@v7
+        with:
+          name: hw-nixie-fw-thumbv6m-none-eabi
+          path: software/target/thumbv6m-none-eabi/release/hw-nixie-fw
+          if-no-files-found: error
