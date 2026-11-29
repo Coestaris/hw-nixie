@@ -3,7 +3,7 @@ name = "hw-nixie-fw"
 version = "0.1.0"
 edition = "2024"
 
-[dependencies]
+[target.'cfg(all(target_arch = "arm", target_os = "none"))'.dependencies]
 cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
 cortex-m-rt = "0.7"
 critical-section = "1.2"

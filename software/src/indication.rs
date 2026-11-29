@@ -1,10 +1,10 @@
 //! Static test indication for the Rev2 display.
 
-use embassy_time::Timer;
 use crate::{
     bsp::nixie_rev2::Board,
     tube::{Cathode, Tube},
 };
+use embassy_time::Timer;
 
 /// Light the digit 8 on N4 continuously.
 pub fn show_indicator(board: &mut Board, tube: Tube, cathode: Cathode) {

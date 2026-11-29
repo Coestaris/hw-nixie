@@ -3,7 +3,13 @@
 use core::cell::RefCell;
 
 use critical_section::{Mutex, RestoreState};
-use embassy_stm32::{bind_interrupts, dac::{DacChannel, Value}, gpio::{Input, Level, Output, Pull, Speed}, mode::Blocking, spi::{Config as SpiConfig, Spi, mode::Master}, usart::{Config as UartConfig, UartTx}};
+use embassy_stm32::{
+    dac::{DacChannel, Value},
+    gpio::{Input, Level, Output, Pull, Speed},
+    mode::Blocking,
+    spi::{Config as SpiConfig, Spi, mode::Master},
+    usart::{Config as UartConfig, UartTx},
+};
 use embassy_time::{Duration, Instant};
 
 use crate::button::Debouncer;
