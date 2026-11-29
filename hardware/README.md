@@ -1,17 +1,17 @@
 # Hardware sub-projects
 
-| Board | Purpose | Design |
-| --- | --- | --- |
-| dock_rev1 | Tube carrier | [KiCad project](dock_rev1/dock_rev1.kicad_pro) |
-| dock_rev2 | Low-profile tube carrier for the Rev2 motherboard, bare-board fabrication gate passed | [KiCad project](dock_rev2/dock_rev2.kicad_pro) · [Assembly notes](dock_rev2/README.md) |
-| rev1 | Boost converter test board | [KiCad project](rev1/nixie_rev1.kicad_pro) |
-| rev2 | Four-tube clock motherboard | [KiCad project](rev2/nixie_rev2.kicad_pro) |
+| Board     | Purpose                                         | Design                                         |
+|-----------|-------------------------------------------------|------------------------------------------------|
+| dock_rev1 | Legacy Tube carrier                             | [KiCad project](dock_rev1/dock_rev1.kicad_pro) |
+| dock_rev2 | Low-profile tube carrier with corrected tracing | [KiCad project](dock_rev2/dock_rev2.kicad_pro) |
+| rev1      | Boost converter test board                      | [KiCad project](rev1/nixie_rev1.kicad_pro)     |
+| rev2      | Four-tube clock motherboard                     | [KiCad project](rev2/nixie_rev2.kicad_pro)     |
 
-## dock_rev1 - IN-8-2 dock
+## dock_rev1 - Legacy IN-8-2 dock
 
-The two-layer dock carries one wire-ended IN-8-2 tube. Four 1×3, 2.54 mm sockets mate with the motherboard pin headers and carry the anode, digit cathodes, and decimal point. The assembly model includes the tube and all four sockets. [Dock release](https://github.com/Coestaris/hw-nixie/releases/tag/dock_rev1)
+Legacy two-layer dock carries one wire-ended IN-8-2 tube. Four 1×3, 2.54 mm sockets manufactured at 2024. [Dock release](https://github.com/Coestaris/hw-nixie/releases/tag/dock_rev1)
 
-![IN-8-2 dock, perspective view](https://github.com/Coestaris/hw-nixie/releases/download/dock_rev1/dock_rev1-3d-corner.png)
+<img src="https://github.com/Coestaris/hw-nixie/releases/download/dock_rev1/dock_rev1-3d-corner.png" alt="Description" width="400">
 
 <details>
 <summary>Top and bottom views</summary>
@@ -28,6 +28,31 @@ The two-layer dock carries one wire-ended IN-8-2 tube. Four 1×3, 2.54 mm socket
 | PCB PDF | [dock_rev1-pcb.pdf](https://github.com/Coestaris/hw-nixie/releases/download/dock_rev1/dock_rev1-pcb.pdf) |
 | Gerbers and drill files | [dock_rev1-gerbers.zip](https://github.com/Coestaris/hw-nixie/releases/download/dock_rev1/dock_rev1-gerbers.zip) |
 | 3D assembly model | [dock_rev1.stpz](https://github.com/Coestaris/hw-nixie/releases/download/dock_rev1/dock_rev1.stpz) |
+
+## dock_rev2 - Corrected IN-8-2 dock
+
+The new revision was developed because of changed plans about side of the lamps assemble: originally they were planned to be mounted at the B.Cu side and pinout was designed for that. But later there were flipped to the F.cu without any pinout change. 
+
+The rev2 also introduces new inter-board connection: using Hirose MDF7-3S type connector for low profile and more safe connection between board, without changing the motherboard [Dock release](https://github.com/Coestaris/hw-nixie/releases/tag/dock_rev2)
+
+<img src="https://github.com/Coestaris/hw-nixie/releases/download/dock_rev2/dock_rev2-3d-corner.png" alt="Description" width="400">
+
+<details>
+<summary>Top and bottom views</summary>
+
+![IN-8-2 dock, top view](https://github.com/Coestaris/hw-nixie/releases/download/dock_rev2/dock_rev2-3d-top.png)
+
+![IN-8-2 dock, bottom view](https://github.com/Coestaris/hw-nixie/releases/download/dock_rev2/dock_rev2-3d-bottom.png)
+
+</details>
+
+| File | Download                                                                                                             |
+| --- |----------------------------------------------------------------------------------------------------------------------|
+| Schematic PDF | [dock_rev2-schematic.pdf](https://github.com/Coestaris/hw-nixie/releases/download/dock_rev2/dock_rev2-schematic.pdf) |
+| PCB PDF | [dock_rev2-pcb.pdf](https://github.com/Coestaris/hw-nixie/releases/download/dock_rev2/dock_rev2-pcb.pdf)             |
+| Gerbers and drill files | [dock_rev2-gerbers.zip](https://github.com/Coestaris/hw-nixie/releases/download/dock_rev2/dock_rev2-gerbers.zip)     |
+| 3D assembly model | [dock_rev2.stpz](https://github.com/Coestaris/hw-nixie/releases/download/dock_rev2/dock_rev2.stpz)                   |
+
 
 ## rev1 - boost topology test board
 
