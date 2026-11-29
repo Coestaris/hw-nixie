@@ -7,6 +7,9 @@ use embassy_stm32::{
     dac::{DacChannel, Value},
     gpio::{Input, Level, Output, Pull, Speed},
     mode::Blocking,
+    pac,
+    rcc::{LsConfig, MSIRange},
+    rtc::{DateTime, Rtc, RtcConfig, RtcError, RtcTimeProvider},
     spi::{Config as SpiConfig, Spi, mode::Master},
     usart::{Config as UartConfig, UartTx},
 };
@@ -46,13 +49,16 @@ pub struct Board {
     cathode_state: u16,
     boost_enable: Output<'static>,
     boost_control: DacChannel<'static, Blocking>,
+    rtc: Rtc,
+    rtc_time: RtcTimeProvider,
 }
 
 /// Initialize the board with the LED, tube drivers, and boost converter off.
 /// Call once at startup.
 pub fn init() -> Board {
     let mut config = embassy_stm32::Config::default();
-    config.rcc.msi = Some(embassy_stm32::rcc::MSIRange::RANGE32M);
+    config.rcc.msi = Some(MSIRange::RANGE32M);
+    config.rcc.ls = LsConfig::default_lse(); // Y1 is a 32.768 kHz crystal.
     let p = embassy_stm32::init(config);
 
     let boost_enable = Output::new(p.PA3, Level::Low, Speed::Low);
@@ -75,6 +81,7 @@ pub fn init() -> Board {
     spi_config.gpio_speed = Speed::Low;
     let cathode_spi = Spi::new_blocking_txonly(p.SPI2, p.PB13, p.PB15, spi_config);
 
+    let (rtc, rtc_time) = Rtc::new(p.RTC, RtcConfig::default());
     let mut board = Board {
         led: Output::new(p.PA8, Level::Low, Speed::Low),
         buttons: [
@@ -89,12 +96,26 @@ pub fn init() -> Board {
         cathode_state: 0,
         boost_enable,
         boost_control: DacChannel::new_blocking(p.DAC1, p.PA4),
+        rtc,
+        rtc_time,
     };
     board.clear_cathodes();
     board
 }
 
 impl Board {
+    /// Seed the calendar when the RTC backup domain has no initialized date.
+    pub fn seed_rtc(&mut self, initial: DateTime) -> Result<(), RtcError> {
+        if !pac::RTC.icsr().read().inits() {
+            self.rtc.set_datetime(initial)?;
+        }
+        Ok(())
+    }
+
+    pub fn rtc_now(&self) -> Result<DateTime, RtcError> {
+        self.rtc_time.now()
+    }
+
     pub fn set_led(&mut self, enabled: bool) {
         self.led.set_level(enabled.into());
     }

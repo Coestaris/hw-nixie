@@ -1,4 +1,5 @@
 software/target
+*.lock
 *.DS_Store
 
 # KiCad temporary / backup files
