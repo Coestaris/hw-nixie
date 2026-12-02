@@ -10,6 +10,7 @@ use hw_nixie_fw::{
     bsp::nixie_rev2,
     button::{Button, ButtonEvent, ButtonEventsParser},
     indication,
+    led::{self, LedEvent},
     tube::Cathode,
 };
 use panic_probe as _;
@@ -19,33 +20,17 @@ const COMPILE_DATE: (u16, u8, u8, DayOfWeek) =
 const BUILD_INFO: &str =
     build_info::format!("{} for {} with {} at {}", $, $.target, $.compiler, $.timestamp);
 
-struct LEDIndication {
-    led_on: Instant,
-}
-
-impl LEDIndication {
-    fn new() -> Self {
-        LEDIndication {
-            led_on: Instant::now(),
-        }
-    }
-
-    fn show_event(&mut self, board: &mut Board) {
-        self.led_on = Instant::now();
-        board.set_led(true);
-    }
-
-    fn tick(&mut self, board: &mut Board) {
-        if self.led_on.elapsed() > Duration::from_millis(25) {
-            board.set_led(false);
-        }
-    }
+enum Mode {
+    Clock,
+    Countdown,
+    SetTime,
+    SetVoltage,
 }
 
 struct State {
     board: Board,
     parser: ButtonEventsParser,
-    led: LEDIndication,
+    mode: Mode,
 
     index: i32, // TODO: Remove
 }
@@ -67,8 +52,8 @@ impl State {
         }
     }
 
-    fn board_init() -> Board {
-        let mut board = nixie_rev2::init();
+    fn board_init(spawner: Spawner) -> Board {
+        let (mut board, led_pwm) = nixie_rev2::init();
         info!("Nixie Rev2 initialized!");
 
         let (year, month, day, weekday) = COMPILE_DATE;
@@ -77,21 +62,30 @@ impl State {
         board.seed_rtc(initial).expect("seed RTC calendar");
 
         board.set_boost_v(Some(200));
+        spawner.spawn(led::run(led_pwm).expect("spawn status LED task"));
 
         board
     }
 
-    fn new() -> State {
+    fn new(spawner: Spawner) -> State {
         State {
-            board: Self::board_init(),
+            board: Self::board_init(spawner),
             parser: ButtonEventsParser::new(Duration::from_millis(1000).as_ticks())
                 .without_long_press_releases(),
-            led: LEDIndication::new(),
+            mode: Mode::Clock,
             index: 0,
         }
     }
 
-    fn process_inputs(&mut self) {
+    async fn adjust_time(&mut self, sign: bool) {
+        info!("Adjusting time: {}", sign);
+    }
+
+    async fn adjust_voltage(&mut self, sign: bool) {
+        info!("Adjusting voltage: {}", sign);
+    }
+
+    async fn process_inputs(&mut self) {
         self.board.poll_buttons();
         let now_ticks = Instant::now().as_ticks();
         loop {
@@ -103,31 +97,64 @@ impl State {
             }
 
             info!("{:?}", Debug2Format(&event));
-            match event {
-                ButtonEvent::Released(Button::Plus) => {
-                    self.index += 1;
-                    self.led.show_event(&mut self.board);
-                }
-                ButtonEvent::Released(Button::Minus) => {
-                    self.index -= 1;
-                    self.led.show_event(&mut self.board);
-                }
-                ButtonEvent::LongPressedSingle(Button::Plus) => self.print_rtc_now(),
-                ButtonEvent::LongPressedSingle(Button::Set) => {
-                    info!("Entered count down mode");
-                    self.led.show_event(&mut self.board)
-                }
-                ButtonEvent::LongPressedDouble(Button::Plus, Button::Minus) => {
-                    info!("Entered time edit mode");
-                    self.led.show_event(&mut self.board)
-                }
-                _ => {}
+            match self.mode {
+                Mode::Clock | Mode::Countdown => match event {
+                    ButtonEvent::LongPressedSingle(Button::Plus) => {
+                        // Silent debug print
+                        self.print_rtc_now()
+                    }
+                    ButtonEvent::LongPressedSingle(Button::Set) => {
+                        if matches!(self.mode, Mode::SetTime) {
+                            info!("Entered clock mode");
+                            self.mode = Mode::Clock;
+                        } else {
+                            info!("Entered count down mode");
+                            self.mode = Mode::Countdown;
+                        }
+                        led::show(LedEvent::Single).await;
+                    }
+                    ButtonEvent::LongPressedDouble(Button::Plus, Button::Minus)
+                    | ButtonEvent::LongPressedDouble(Button::Minus, Button::Plus) => {
+                        info!("Entered time edit mode");
+                        led::show(LedEvent::Single).await;
+                        led::show(LedEvent::SetBreathe(true)).await;
+                        self.mode = Mode::SetTime;
+                    }
+                    ButtonEvent::LongPressedDouble(Button::Minus, Button::Set)
+                    | ButtonEvent::LongPressedDouble(Button::Set, Button::Minus) => {
+                        info!("Entered voltage edit mode");
+                        led::show(LedEvent::Single).await;
+                        led::show(LedEvent::SetBreathe(true)).await;
+                        self.mode = Mode::SetVoltage;
+                    }
+                    _ => {}
+                },
+                Mode::SetTime | Mode::SetVoltage => match event {
+                    ButtonEvent::Released(Button::Plus) => {
+                        if matches!(self.mode, Mode::SetTime) {
+                            self.adjust_time(true).await;
+                        } else {
+                            self.adjust_voltage(true).await;
+                        }
+                        led::show(LedEvent::Single).await;
+                    }
+                    ButtonEvent::Released(Button::Minus) => {
+                        if matches!(self.mode, Mode::SetTime) {
+                            self.adjust_time(false).await;
+                        } else {
+                            self.adjust_voltage(false).await;
+                        }
+                        led::show(LedEvent::Single).await;
+                    }
+                    ButtonEvent::LongPressedSingle(Button::Set) => {
+                        info!("Entered clock mode");
+                        led::show(LedEvent::SetBreathe(false)).await;
+                        self.mode = Mode::Clock;
+                    }
+                    _ => {}
+                },
             }
         }
-    }
-
-    fn process_led(&mut self) {
-        self.led.tick(&mut self.board);
     }
 
     async fn dynamic_indication(&mut self) {
@@ -153,12 +180,11 @@ impl State {
 }
 
 #[embassy_executor::main]
-pub async fn main(_spawner: Spawner) {
-    let mut state = State::new();
+pub async fn main(spawner: Spawner) {
+    let mut state = State::new(spawner);
 
     loop {
-        state.process_inputs();
-        state.process_led();
+        state.process_inputs().await;
         state.dynamic_indication().await;
     }
 }

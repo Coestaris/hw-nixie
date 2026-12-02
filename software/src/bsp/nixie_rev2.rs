@@ -5,12 +5,18 @@ use core::cell::RefCell;
 use critical_section::{Mutex, RestoreState};
 use embassy_stm32::{
     dac::{DacChannel, Value},
-    gpio::{Input, Level, Output, Pull, Speed},
+    gpio::{Input, Level, Output, OutputType, Pull, Speed},
     mode::Blocking,
     pac,
+    peripherals::TIM1,
     rcc::{LsConfig, MSIRange},
     rtc::{DateTime, Rtc, RtcConfig, RtcError, RtcTimeProvider},
     spi::{Config as SpiConfig, Spi, mode::Master},
+    time::Hertz,
+    timer::{
+        low_level::CountingMode,
+        simple_pwm::{PwmPin, PwmPinConfig, SimplePwm},
+    },
     usart::{Config as UartConfig, UartTx},
 };
 use embassy_time::{Duration, Instant};
@@ -40,7 +46,6 @@ static LOGGER: Mutex<RefCell<LoggerState>> = Mutex::new(RefCell::new(LoggerState
 }));
 
 pub struct Board {
-    led: Output<'static>,
     buttons: [Input<'static>; 3],
     button_states: [Debouncer; 3],
     anodes: [Output<'static>; 4],
@@ -54,13 +59,37 @@ pub struct Board {
 }
 
 /// Initialize the board with the LED, tube drivers, and boost converter off.
+/// Return the status LED PWM driver separately for the LED task.
 /// Call once at startup.
-pub fn init() -> Board {
+pub fn init() -> (Board, SimplePwm<'static, TIM1>) {
     let mut config = embassy_stm32::Config::default();
     config.rcc.msi = Some(MSIRange::RANGE32M);
     config.rcc.ls = LsConfig::default_lse(); // Y1 is a 32.768 kHz crystal.
     let p = embassy_stm32::init(config);
 
+    // PA8 uses AF1 for TIM1_CH1.
+    let led_pin = PwmPin::new_with_config(
+        p.PA8,
+        PwmPinConfig {
+            output_type: OutputType::PushPull,
+            speed: Speed::Low,
+            pull: Pull::None,
+        },
+    );
+    let mut led = SimplePwm::new(
+        p.TIM1,
+        Some(led_pin),
+        None,
+        None,
+        None,
+        Hertz(1_000),
+        CountingMode::EdgeAlignedUp,
+    );
+    {
+        let mut channel = led.ch1();
+        channel.set_duty_cycle_fully_off();
+        channel.enable();
+    }
     let boost_enable = Output::new(p.PA3, Level::Low, Speed::Low);
     let anodes = [
         Output::new(p.PA15, Level::Low, Speed::Low),
@@ -83,7 +112,6 @@ pub fn init() -> Board {
 
     let (rtc, rtc_time) = Rtc::new(p.RTC, RtcConfig::default());
     let mut board = Board {
-        led: Output::new(p.PA8, Level::Low, Speed::Low),
         buttons: [
             Input::new(p.PA7, Pull::None),
             Input::new(p.PA5, Pull::None),
@@ -100,7 +128,7 @@ pub fn init() -> Board {
         rtc_time,
     };
     board.clear_cathodes();
-    board
+    (board, led)
 }
 
 impl Board {
@@ -114,10 +142,6 @@ impl Board {
 
     pub fn rtc_now(&self) -> Result<DateTime, RtcError> {
         self.rtc_time.now()
-    }
-
-    pub fn set_led(&mut self, enabled: bool) {
-        self.led.set_level(enabled.into());
     }
 
     /// Sample all active-high inputs. Call regularly to advance debouncing.
