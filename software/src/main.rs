@@ -1,7 +1,7 @@
 #![no_std]
 #![no_main]
 
-use defmt::{Debug2Format, debug, info, warn};
+use defmt::{Debug2Format, info, warn};
 use embassy_executor::Spawner;
 use embassy_stm32::rtc::{DateTime, DayOfWeek};
 use embassy_time::{Duration, Instant};
@@ -84,56 +84,44 @@ impl State {
     fn new() -> State {
         State {
             board: Self::board_init(),
-            parser: ButtonEventsParser::new(Duration::from_millis(1000).as_ticks()),
+            parser: ButtonEventsParser::new(Duration::from_millis(1000).as_ticks())
+                .without_long_press_releases(),
             led: LEDIndication::new(),
             index: 0,
         }
     }
 
     fn process_inputs(&mut self) {
-        // Input
         self.board.poll_buttons();
-        let events = self.parser.poll(Instant::now().as_ticks(), |button| {
-            self.board.read_button(button)
-        });
+        let now_ticks = Instant::now().as_ticks();
+        loop {
+            let event = self
+                .parser
+                .poll(now_ticks, |button| self.board.read_button(button));
+            if event == ButtonEvent::NoEvent {
+                break;
+            }
 
-        // Handling
-        for (button, event) in [
-            (Button::Plus, events.plus),
-            (Button::Minus, events.minus),
-            (Button::Set, events.set),
-        ] {
-            if event != ButtonEvent::NoEvent {
-                debug!("{:?}: {:?}", Debug2Format(&button), Debug2Format(&event));
-            }
-        }
-
-        match events.plus {
-            ButtonEvent::NoEvent => {}
-            ButtonEvent::Pressed => {
-                self.index += 1;
-                self.led.show_event(&mut self.board);
-            }
-            ButtonEvent::Released => {}
-            ButtonEvent::LongPressed => {
-                self.print_rtc_now();
-            }
-        }
-        match events.minus {
-            ButtonEvent::NoEvent => {}
-            ButtonEvent::Pressed => {
-                self.index -= 1;
-                self.led.show_event(&mut self.board);
-            }
-            ButtonEvent::Released => {}
-            ButtonEvent::LongPressed => {}
-        }
-        match events.set {
-            ButtonEvent::NoEvent => {}
-            ButtonEvent::Pressed => {}
-            ButtonEvent::Released => {}
-            ButtonEvent::LongPressed => {
-                self.led.show_event(&mut self.board);
+            info!("{:?}", Debug2Format(&event));
+            match event {
+                ButtonEvent::Released(Button::Plus) => {
+                    self.index += 1;
+                    self.led.show_event(&mut self.board);
+                }
+                ButtonEvent::Released(Button::Minus) => {
+                    self.index -= 1;
+                    self.led.show_event(&mut self.board);
+                }
+                ButtonEvent::LongPressedSingle(Button::Plus) => self.print_rtc_now(),
+                ButtonEvent::LongPressedSingle(Button::Set) => {
+                    info!("Entered count down mode");
+                    self.led.show_event(&mut self.board)
+                }
+                ButtonEvent::LongPressedDouble(Button::Plus, Button::Minus) => {
+                    info!("Entered time edit mode");
+                    self.led.show_event(&mut self.board)
+                }
+                _ => {}
             }
         }
     }
