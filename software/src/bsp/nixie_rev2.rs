@@ -2,7 +2,8 @@
 
 use core::cell::RefCell;
 
-use critical_section::{Mutex, RestoreState};
+use cortex_m::peripheral::{SCB, scb::VectActive};
+use critical_section::Mutex;
 use embassy_stm32::{
     dac::{DacChannel, Value},
     gpio::{Input, Level, Output, OutputType, Pull, Speed},
@@ -34,34 +35,40 @@ const BUTTON_DEBOUNCE_TICKS: u64 = Duration::from_millis(20).as_ticks();
 struct UartLogger;
 
 struct LoggerState {
-    uart: Option<UartTx<'static, Blocking>>,
+    transport: Option<LogTransport>,
+    owner: Option<VectActive>,
+}
+
+struct LogTransport {
+    uart: UartTx<'static, Blocking>,
     encoder: defmt::Encoder,
-    restore: Option<RestoreState>,
 }
 
 static LOGGER: Mutex<RefCell<LoggerState>> = Mutex::new(RefCell::new(LoggerState {
-    uart: None,
-    encoder: defmt::Encoder::new(),
-    restore: None,
+    transport: None,
+    owner: None,
 }));
 
 pub struct Board {
     buttons: [Input<'static>; 3],
     button_states: [Debouncer; 3],
-    anodes: [Output<'static>; 4],
-    cathode_spi: Spi<'static, Blocking, Master>,
-    cathode_latch: Output<'static>,
-    cathode_state: u16,
     boost_enable: Output<'static>,
     boost_control: DacChannel<'static, Blocking>,
     rtc: Rtc,
     rtc_time: RtcTimeProvider,
 }
 
+pub struct LampDrivers {
+    anodes: [Output<'static>; 4],
+    cathode_spi: Spi<'static, Blocking, Master>,
+    cathode_latch: Output<'static>,
+    cathode_state: u16,
+}
+
 /// Initialize the board with the LED, tube drivers, and boost converter off.
-/// Return the status LED PWM driver separately for the LED task.
+/// Return the lamp drivers and LED PWM separately for their respective tasks.
 /// Call once at startup.
-pub fn init() -> (Board, SimplePwm<'static, TIM1>) {
+pub fn init() -> (Board, LampDrivers, SimplePwm<'static, TIM1>) {
     let mut config = embassy_stm32::Config::default();
     config.rcc.msi = Some(MSIRange::RANGE32M);
     config.rcc.ls = LsConfig::default_lse(); // Y1 is a 32.768 kHz crystal.
@@ -103,32 +110,40 @@ pub fn init() -> (Board, SimplePwm<'static, TIM1>) {
     let log_uart =
         UartTx::new_blocking(p.USART1, p.PA9, uart_config).expect("Rev2 log UART configuration");
 
-    critical_section::with(|cs| LOGGER.borrow_ref_mut(cs).uart = Some(log_uart));
+    critical_section::with(|cs| {
+        LOGGER.borrow_ref_mut(cs).transport = Some(LogTransport {
+            uart: log_uart,
+            encoder: defmt::Encoder::new(),
+        });
+    });
 
     // SPI defaults to mode 0, MSB first, at 1 MHz. PB12 is the GPIO latch.
     let mut spi_config = SpiConfig::default();
     spi_config.gpio_speed = Speed::Low;
     let cathode_spi = Spi::new_blocking_txonly(p.SPI2, p.PB13, p.PB15, spi_config);
 
+    let mut lamps = LampDrivers {
+        anodes,
+        cathode_spi,
+        cathode_latch: Output::new(p.PB12, Level::Low, Speed::Low),
+        cathode_state: 0,
+    };
+    lamps.clear_cathodes();
+
     let (rtc, rtc_time) = Rtc::new(p.RTC, RtcConfig::default());
-    let mut board = Board {
+    let board = Board {
         buttons: [
             Input::new(p.PA7, Pull::None),
             Input::new(p.PA5, Pull::None),
             Input::new(p.PA6, Pull::None),
         ],
         button_states: [Debouncer::new(false, BUTTON_DEBOUNCE_TICKS); 3],
-        anodes,
-        cathode_spi,
-        cathode_latch: Output::new(p.PB12, Level::Low, Speed::Low),
-        cathode_state: 0,
         boost_enable,
         boost_control: DacChannel::new_blocking(p.DAC1, p.PA4),
         rtc,
         rtc_time,
     };
-    board.clear_cathodes();
-    (board, led)
+    (board, lamps, led)
 }
 
 impl Board {
@@ -160,32 +175,6 @@ impl Board {
             Button::Set => 2,
         };
         self.button_states[index].state()
-    }
-
-    pub fn set_anode(&mut self, tube: Tube, enabled: bool) {
-        let index = match tube {
-            Tube::N1 => 0,
-            Tube::N2 => 1,
-            Tube::N3 => 2,
-            Tube::N4 => 3,
-        };
-        self.anodes[index].set_level(enabled.into());
-    }
-
-    /// Set a cathode on the shared bus, preserving the other cathode states.
-    pub fn set_cathode(&mut self, cathode: Cathode, enabled: bool) {
-        let mask = cathode_mask(cathode);
-        if enabled {
-            self.cathode_state |= mask;
-        } else {
-            self.cathode_state &= !mask;
-        }
-        self.write_cathodes();
-    }
-
-    pub fn clear_cathodes(&mut self) {
-        self.cathode_state = 0;
-        self.write_cathodes();
     }
 
     /// Set the nominal boost output in whole volts, clamping requests to 120–180 V.
@@ -221,6 +210,34 @@ impl Board {
             self.boost_enable.set_low();
         }
     }
+}
+
+impl LampDrivers {
+    pub fn set_anode(&mut self, tube: Tube, enabled: bool) {
+        let index = match tube {
+            Tube::N1 => 0,
+            Tube::N2 => 1,
+            Tube::N3 => 2,
+            Tube::N4 => 3,
+        };
+        self.anodes[index].set_level(enabled.into());
+    }
+
+    /// Set a cathode on the shared bus, preserving the other cathode states.
+    pub fn set_cathode(&mut self, cathode: Cathode, enabled: bool) {
+        let mask = cathode_mask(cathode);
+        if enabled {
+            self.cathode_state |= mask;
+        } else {
+            self.cathode_state &= !mask;
+        }
+        self.write_cathodes();
+    }
+
+    pub fn clear_cathodes(&mut self) {
+        self.cathode_state = 0;
+        self.write_cathodes();
+    }
 
     fn write_cathodes(&mut self) {
         // Shift the high byte through U13 into U12, then latch both registers.
@@ -252,52 +269,67 @@ fn cathode_mask(cathode: Cathode) -> u16 {
     1 << bit
 }
 
-impl LoggerState {
+impl LogTransport {
     fn encode(&mut self, encode: impl FnOnce(&mut defmt::Encoder, &mut dyn FnMut(&[u8]))) {
-        if let Some(uart) = &mut self.uart {
-            encode(&mut self.encoder, &mut |bytes| {
-                let _ = uart.blocking_write(bytes);
-            });
+        encode(&mut self.encoder, &mut |bytes| {
+            let _ = self.uart.blocking_write(bytes);
+        });
+    }
+}
+
+impl UartLogger {
+    fn with_transport(use_transport: impl FnOnce(&mut LogTransport)) {
+        let context = SCB::vect_active();
+        let transport = critical_section::with(|cs| {
+            let mut state = LOGGER.borrow_ref_mut(cs);
+            if state.owner == Some(context) {
+                state.transport.take()
+            } else {
+                None
+            }
+        });
+        if let Some(mut transport) = transport {
+            use_transport(&mut transport);
+            critical_section::with(|cs| LOGGER.borrow_ref_mut(cs).transport = Some(transport));
         }
     }
 }
 
-// Keep interrupts masked across each frame to prevent interleaving.
+// A frame owns the UART across defmt callbacks, while transmission can be preempted.
+// An interrupt that logs during another context's frame skips its own frame.
 unsafe impl defmt::Logger for UartLogger {
     fn acquire() {
-        // SAFETY: release() restores this exact critical-section state.
-        let restore = unsafe { critical_section::acquire() };
+        let context = SCB::vect_active();
         critical_section::with(|cs| {
             let mut state = LOGGER.borrow_ref_mut(cs);
-            assert!(state.restore.is_none(), "reentrant defmt logging");
-            state.restore = Some(restore);
-            state.encode(|encoder, emit| encoder.start_frame(emit));
+            assert_ne!(state.owner, Some(context), "reentrant defmt logging");
+            state.owner.get_or_insert(context);
         });
-    }
-
-    unsafe fn write(bytes: &[u8]) {
-        critical_section::with(|cs| {
-            LOGGER
-                .borrow_ref_mut(cs)
-                .encode(|encoder, emit| encoder.write(bytes, emit));
+        Self::with_transport(|transport| {
+            transport.encode(|encoder, emit| encoder.start_frame(emit))
         });
     }
 
     unsafe fn flush() {
-        critical_section::with(|cs| {
-            if let Some(uart) = &mut LOGGER.borrow_ref_mut(cs).uart {
-                let _ = uart.blocking_flush();
-            }
+        Self::with_transport(|transport| {
+            let _ = transport.uart.blocking_flush();
         });
     }
 
     unsafe fn release() {
-        let restore = critical_section::with(|cs| {
+        Self::with_transport(|transport| transport.encode(|encoder, emit| encoder.end_frame(emit)));
+        let context = SCB::vect_active();
+        critical_section::with(|cs| {
             let mut state = LOGGER.borrow_ref_mut(cs);
-            state.encode(|encoder, emit| encoder.end_frame(emit));
-            state.restore.take().expect("defmt logger is acquired")
+            if state.owner == Some(context) {
+                state.owner = None;
+            }
         });
-        // SAFETY: This matches the acquisition in acquire().
-        unsafe { critical_section::release(restore) };
+    }
+
+    unsafe fn write(bytes: &[u8]) {
+        Self::with_transport(|transport| {
+            transport.encode(|encoder, emit| encoder.write(bytes, emit));
+        });
     }
 }

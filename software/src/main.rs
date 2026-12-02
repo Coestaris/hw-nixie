@@ -4,7 +4,7 @@
 use defmt::{Debug2Format, info, warn};
 use embassy_executor::Spawner;
 use embassy_stm32::rtc::{DateTime, DayOfWeek};
-use embassy_time::{Duration, Instant};
+use embassy_time::{Duration, Instant, Timer};
 use hw_nixie_fw::bsp::nixie_rev2::Board;
 use hw_nixie_fw::{
     bsp::nixie_rev2,
@@ -25,6 +25,7 @@ enum Mode {
     Countdown,
     SetTime,
     SetVoltage,
+    NixieDemo,
 }
 
 struct State {
@@ -32,7 +33,7 @@ struct State {
     parser: ButtonEventsParser,
     mode: Mode,
 
-    index: i32, // TODO: Remove
+    demo_index: i32,
 }
 
 impl State {
@@ -53,7 +54,7 @@ impl State {
     }
 
     fn board_init(spawner: Spawner) -> Board {
-        let (mut board, led_pwm) = nixie_rev2::init();
+        let (mut board, lamps, led_pwm) = nixie_rev2::init();
         info!("Nixie Rev2 initialized!");
 
         let (year, month, day, weekday) = COMPILE_DATE;
@@ -63,6 +64,7 @@ impl State {
 
         board.set_boost_v(Some(200));
         spawner.spawn(led::run(led_pwm).expect("spawn status LED task"));
+        indication::start(lamps);
 
         board
     }
@@ -73,7 +75,7 @@ impl State {
             parser: ButtonEventsParser::new(Duration::from_millis(1000).as_ticks())
                 .without_long_press_releases(),
             mode: Mode::Clock,
-            index: 0,
+            demo_index: 0,
         }
     }
 
@@ -85,7 +87,13 @@ impl State {
         info!("Adjusting voltage: {}", sign);
     }
 
+    async fn adjust_demo(&mut self, sign: bool) {
+        info!("Adjusting demo: {}", sign);
+        self.demo_index += if sign { 1 } else { -1 };
+    }
+
     async fn process_inputs(&mut self) {
+        let displayed_index = self.demo_index;
         self.board.poll_buttons();
         let now_ticks = Instant::now().as_ticks();
         loop {
@@ -120,6 +128,7 @@ impl State {
                         led::show(LedEvent::SetBreathe(true)).await;
                         self.mode = Mode::SetTime;
                     }
+
                     ButtonEvent::LongPressedDouble(Button::Minus, Button::Set)
                     | ButtonEvent::LongPressedDouble(Button::Set, Button::Minus) => {
                         info!("Entered voltage edit mode");
@@ -127,23 +136,58 @@ impl State {
                         led::show(LedEvent::SetBreathe(true)).await;
                         self.mode = Mode::SetVoltage;
                     }
+
+                    ButtonEvent::LongPressedDouble(Button::Plus, Button::Set)
+                    | ButtonEvent::LongPressedDouble(Button::Set, Button::Plus) => {
+                        info!("Entered demo mode");
+                        led::show(LedEvent::Single).await;
+                        led::show(LedEvent::SetBreathe(true)).await;
+                        self.mode = Mode::NixieDemo;
+                    }
                     _ => {}
                 },
-                Mode::SetTime | Mode::SetVoltage => match event {
+
+                Mode::SetTime => match event {
                     ButtonEvent::Released(Button::Plus) => {
-                        if matches!(self.mode, Mode::SetTime) {
-                            self.adjust_time(true).await;
-                        } else {
-                            self.adjust_voltage(true).await;
-                        }
+                        self.adjust_time(true).await;
                         led::show(LedEvent::Single).await;
                     }
                     ButtonEvent::Released(Button::Minus) => {
-                        if matches!(self.mode, Mode::SetTime) {
-                            self.adjust_time(false).await;
-                        } else {
-                            self.adjust_voltage(false).await;
-                        }
+                        self.adjust_time(false).await;
+                        led::show(LedEvent::Single).await;
+                    }
+                    ButtonEvent::LongPressedSingle(Button::Set) => {
+                        info!("Entered clock mode");
+                        led::show(LedEvent::SetBreathe(false)).await;
+                        self.mode = Mode::Clock;
+                    }
+                    _ => {}
+                },
+
+                Mode::SetVoltage => match event {
+                    ButtonEvent::Released(Button::Plus) => {
+                        self.adjust_voltage(true).await;
+                        led::show(LedEvent::Single).await;
+                    }
+                    ButtonEvent::Released(Button::Minus) => {
+                        self.adjust_voltage(false).await;
+                        led::show(LedEvent::Single).await;
+                    }
+                    ButtonEvent::LongPressedSingle(Button::Set) => {
+                        info!("Entered clock mode");
+                        led::show(LedEvent::SetBreathe(false)).await;
+                        self.mode = Mode::Clock;
+                    }
+                    _ => {}
+                },
+
+                Mode::NixieDemo => match event {
+                    ButtonEvent::Released(Button::Plus) => {
+                        self.adjust_demo(true).await;
+                        led::show(LedEvent::Single).await;
+                    }
+                    ButtonEvent::Released(Button::Minus) => {
+                        self.adjust_demo(false).await;
                         led::show(LedEvent::Single).await;
                     }
                     ButtonEvent::LongPressedSingle(Button::Set) => {
@@ -155,9 +199,12 @@ impl State {
                 },
             }
         }
+        if self.demo_index != displayed_index {
+            self.publish_indication();
+        }
     }
 
-    async fn dynamic_indication(&mut self) {
+    fn publish_indication(&self) {
         const VARIANTS: [[Cathode; 2]; 4] = [
             [Cathode::Seven, Cathode::Seven],
             [Cathode::Seven, Cathode::Nine],
@@ -165,26 +212,23 @@ impl State {
             [Cathode::Nine, Cathode::Nine],
         ];
 
-        let index = self.index as usize % VARIANTS.len();
-        indication::refresh(
-            &mut self.board,
-            [
-                Cathode::Seven,
-                Cathode::Seven,
-                VARIANTS[index][0],
-                VARIANTS[index][1],
-            ],
-        )
-        .await;
+        let index = self.demo_index as usize % VARIANTS.len();
+        indication::show([
+            Cathode::Seven,
+            Cathode::Seven,
+            VARIANTS[index][0],
+            VARIANTS[index][1],
+        ]);
     }
 }
 
 #[embassy_executor::main]
 pub async fn main(spawner: Spawner) {
     let mut state = State::new(spawner);
+    state.publish_indication();
 
     loop {
         state.process_inputs().await;
-        state.dynamic_indication().await;
+        Timer::after_millis(5).await;
     }
 }

@@ -13,12 +13,10 @@ cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
 cortex-m-rt = "0.7"
 critical-section = "1.2"
 embassy-stm32 = { version = "0.6.0", features = ["stm32u073cb", "memory-x", "time-driver-any", "unstable-pac"] }
-embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "executor-thread"] }
+embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "executor-thread", "executor-interrupt"] }
 embassy-futures = "0.1.2"
 embassy-sync = "0.8.0"
 embassy-time = { version = "0.5.1", features = ["tick-hz-32_768"] }
 defmt = "1.2.0"
 panic-probe = { version = "1.0.0", features = ["print-defmt"] }
 
-[dependencies]
-log = "0.4.35"
