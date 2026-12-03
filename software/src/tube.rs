@@ -1,5 +1,7 @@
 //! Nixie tube types and multiplexed indication.
 
+pub(crate) use crate::bsp::TubeMatrixPortTrait;
+
 /// One of the four tube positions in the clock display.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Tube {
@@ -23,16 +25,6 @@ pub enum TubeCathode {
     Eight,
     Nine,
     DecimalPoint,
-}
-
-/// Hardware control for tube anodes and the shared cathode bus.
-pub trait TubeMatrixPortTrait {
-    fn set_anode(&mut self, tube: Tube, enabled: bool);
-
-    /// Update one cathode while preserving the other cathode states.
-    fn set_cathode(&mut self, cathode: TubeCathode, enabled: bool);
-
-    fn clear_cathodes(&mut self);
 }
 
 /// Publish digits to the task that multiplexes the tube matrix.

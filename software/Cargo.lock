@@ -868,6 +868,7 @@ dependencies = [
  "embassy-stm32",
  "embassy-sync",
  "embassy-time",
+ "log",
  "panic-probe",
 ]
 

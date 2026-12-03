@@ -29,7 +29,7 @@ jobs:
       - name: Run Clippy
         run: cargo +stable clippy --locked --target thumbv6m-none-eabi -- -D warnings
       - name: Run unit tests
-        run: cargo +stable test --locked --lib --target host-tuple
+        run: cargo +stable test --locked --bin hw-nixie-fw --target host-tuple
       - name: Build release firmware
         run: cargo +stable build --locked --release --target thumbv6m-none-eabi --bin hw-nixie-fw
       - name: Upload firmware ELF

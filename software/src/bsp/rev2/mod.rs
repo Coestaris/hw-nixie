@@ -10,24 +10,25 @@ use embassy_stm32::{
     gpio::{Input, Level, Output, Pull, Speed},
     mode::Blocking,
     pac,
-    peripherals::TIM1,
     rcc::{LsConfig, MSIRange},
     rtc::{Rtc, RtcConfig, RtcError as EmbassyRtcError, RtcTimeProvider},
-    timer::simple_pwm::SimplePwm,
 };
 use embassy_time::{Duration, Instant, Timer};
+use panic_probe as _;
 
 use crate::{
     button::{ButtonPortTrait, Debouncer},
-    ports::{RTCPortTrait, VoltagePortTrait},
+    state::{RTCPortTrait, VoltagePortTrait},
 };
 
 pub mod led;
 mod logging;
 pub mod tube;
 
+pub(crate) use defmt;
 pub use tube::TubeMatrixPort;
 
+use crate::state::State;
 pub use crate::{
     button::Button,
     tube::{Tube, TubeCathode},
@@ -60,23 +61,17 @@ pub struct ButtonPort {
 
 impl RTCControl {
     pub fn new(rtc: Peri<'static, RTC>, rtc_config: RtcConfig) -> Self {
-        let (rtc, rtc_time) = Rtc::new(rtc, RtcConfig::default());
+        let (mut rtc, rtc_time) = Rtc::new(rtc, rtc_config);
 
-
-        let (year, month, day) = COMPILE_DATE;
-        let initial = NaiveDate::from_ymd_opt(year, month, day)
-            .and_then(|date| date.and_hms_opt(0, 0, 0))
-            .expect("valid compile date");
         if !pac::RTC.icsr().read().inits() {
-            self.set_rtc(initial)?;
+            let (year, month, day) = COMPILE_DATE;
+            let initial = NaiveDate::from_ymd_opt(year, month, day)
+                .and_then(|date| date.and_hms_opt(0, 0, 0))
+                .expect("valid compile date");
+            rtc.set_datetime(initial.into()).expect("datetime failed");
         }
 
         RTCControl { rtc, rtc_time }
-    }
-
-    /// Seed the calendar when the RTC backup domain has no initialized date.
-    pub fn seed_rtc(&mut self, initial: NaiveDateTime) -> Result<(), RtcError> {
-
     }
 }
 
@@ -185,8 +180,7 @@ async fn main(spawner: Spawner) {
     logging::init(p.USART1, p.PA9);
     let tube_matrix = tube::init(anodes, p.SPI2, p.PB13, p.PB15, p.PB12);
 
-    let (rtc) = RTCControl::new(p.RTC, RtcConfig::default());
-
+    let rtc = RTCControl::new(p.RTC, RtcConfig::default());
 
     let mut state = State::new(
         ButtonPort {
@@ -201,13 +195,14 @@ async fn main(spawner: Spawner) {
             boost_enable,
             boost_control: DacChannel::new_blocking(p.DAC1, p.PA4),
         },
+        rtc,
         led::start(spawner, led_pwm),
         tube::start(tube_matrix),
     );
-    state.voltage.set_boost_v(Some(200));
 
     info!("Nixie Rev2 initialized!");
 
+    state.on_start().await;
     loop {
         state.process_inputs(Instant::now().as_micros()).await;
         Timer::after_millis(5).await;
