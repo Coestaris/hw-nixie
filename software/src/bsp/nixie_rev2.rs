@@ -4,32 +4,37 @@ use core::cell::RefCell;
 
 use cortex_m::peripheral::{SCB, scb::VectActive};
 use critical_section::Mutex;
+use defmt::{Debug2Format, info, warn};
+use embassy_executor::Spawner;
 use embassy_stm32::{
     dac::{DacChannel, Value},
-    gpio::{Input, Level, Output, OutputType, Pull, Speed},
+    gpio::{Input, Level, Output, Pull, Speed},
     mode::Blocking,
     pac,
     peripherals::TIM1,
     rcc::{LsConfig, MSIRange},
     rtc::{DateTime, Rtc, RtcConfig, RtcError, RtcTimeProvider},
-    spi::{Config as SpiConfig, Spi, mode::Master},
-    time::Hertz,
-    timer::{
-        low_level::CountingMode,
-        simple_pwm::{PwmPin, PwmPinConfig, SimplePwm},
-    },
+    timer::simple_pwm::SimplePwm,
     usart::{Config as UartConfig, UartTx},
 };
 use embassy_time::{Duration, Instant};
 
 use crate::button::Debouncer;
 
+pub mod led;
+pub mod tube;
+
+pub use led::show_led;
+pub use tube::{TubePort, show_tubes};
+
 pub use crate::{
     button::Button,
-    tube::{Cathode, Tube},
+    tube::{Tube, TubeCathode},
 };
 
 const BUTTON_DEBOUNCE_TICKS: u64 = Duration::from_millis(20).as_ticks();
+const BUILD_INFO: &str =
+    build_info::format!("{} for {} with {} at {}", $, $.target, $.compiler, $.timestamp);
 
 #[defmt::global_logger]
 struct UartLogger;
@@ -58,52 +63,18 @@ pub struct Board {
     rtc_time: RtcTimeProvider,
 }
 
-pub struct LampDrivers {
-    anodes: [Output<'static>; 4],
-    cathode_spi: Spi<'static, Blocking, Master>,
-    cathode_latch: Output<'static>,
-    cathode_state: u16,
-}
-
 /// Initialize the board with the LED, tube drivers, and boost converter off.
-/// Return the lamp drivers and LED PWM separately for their respective tasks.
+/// Return the tube matrix and LED PWM separately for their respective tasks.
 /// Call once at startup.
-pub fn init() -> (Board, LampDrivers, SimplePwm<'static, TIM1>) {
+pub fn init() -> (Board, TubePort, SimplePwm<'static, TIM1>) {
     let mut config = embassy_stm32::Config::default();
     config.rcc.msi = Some(MSIRange::RANGE32M);
     config.rcc.ls = LsConfig::default_lse(); // Y1 is a 32.768 kHz crystal.
     let p = embassy_stm32::init(config);
 
-    // PA8 uses AF1 for TIM1_CH1.
-    let led_pin = PwmPin::new_with_config(
-        p.PA8,
-        PwmPinConfig {
-            output_type: OutputType::PushPull,
-            speed: Speed::Low,
-            pull: Pull::None,
-        },
-    );
-    let mut led = SimplePwm::new(
-        p.TIM1,
-        Some(led_pin),
-        None,
-        None,
-        None,
-        Hertz(1_000),
-        CountingMode::EdgeAlignedUp,
-    );
-    {
-        let mut channel = led.ch1();
-        channel.set_duty_cycle_fully_off();
-        channel.enable();
-    }
+    let led_pwm = led::init(p.TIM1, p.PA8);
     let boost_enable = Output::new(p.PA3, Level::Low, Speed::Low);
-    let anodes = [
-        Output::new(p.PA15, Level::Low, Speed::Low),
-        Output::new(p.PB3, Level::Low, Speed::Low),
-        Output::new(p.PB4, Level::Low, Speed::Low),
-        Output::new(p.PB5, Level::Low, Speed::Low),
-    ];
+    let anodes = tube::init_anodes([p.PA15.into(), p.PB3.into(), p.PB4.into(), p.PB5.into()]);
     let mut uart_config = UartConfig::default();
     uart_config.baudrate = 115_200;
     // USART1_TX on PA9 reaches pin 1 of J2 through R61.
@@ -117,18 +88,7 @@ pub fn init() -> (Board, LampDrivers, SimplePwm<'static, TIM1>) {
         });
     });
 
-    // SPI defaults to mode 0, MSB first, at 1 MHz. PB12 is the GPIO latch.
-    let mut spi_config = SpiConfig::default();
-    spi_config.gpio_speed = Speed::Low;
-    let cathode_spi = Spi::new_blocking_txonly(p.SPI2, p.PB13, p.PB15, spi_config);
-
-    let mut lamps = LampDrivers {
-        anodes,
-        cathode_spi,
-        cathode_latch: Output::new(p.PB12, Level::Low, Speed::Low),
-        cathode_state: 0,
-    };
-    lamps.clear_cathodes();
+    let tube_matrix = tube::init(anodes, p.SPI2, p.PB13, p.PB15, p.PB12);
 
     let (rtc, rtc_time) = Rtc::new(p.RTC, RtcConfig::default());
     let board = Board {
@@ -143,7 +103,16 @@ pub fn init() -> (Board, LampDrivers, SimplePwm<'static, TIM1>) {
         rtc,
         rtc_time,
     };
-    (board, lamps, led)
+    (board, tube_matrix, led_pwm)
+}
+
+pub fn start_indicators(
+    spawner: Spawner,
+    tube_matrix: TubePort,
+    led_pwm: SimplePwm<'static, TIM1>,
+) {
+    led::start(spawner, led_pwm);
+    tube::start(tube_matrix);
 }
 
 impl Board {
@@ -159,12 +128,29 @@ impl Board {
         self.rtc_time.now()
     }
 
-    /// Sample all active-high inputs. Call regularly to advance debouncing.
-    pub fn poll_buttons(&mut self) {
-        let now_ticks = Instant::now().as_ticks();
-        for (input, state) in self.buttons.iter().zip(&mut self.button_states) {
-            state.update(input.is_high(), now_ticks);
+    pub fn log_rtc_now(&self) {
+        info!("{=str}", BUILD_INFO);
+        match self.rtc_now() {
+            Ok(now) => info!(
+                "RTC {=u16}-{=u8:02}-{=u8:02} {=u8:02}:{=u8:02}:{=u8:02}",
+                now.year(),
+                now.month(),
+                now.day(),
+                now.hour(),
+                now.minute(),
+                now.second(),
+            ),
+            Err(err) => warn!("RTC startup read failed: {:?}", Debug2Format(&err)),
         }
+    }
+
+    /// Sample the active-high inputs and return the sample timestamp in microseconds.
+    pub fn poll_buttons(&mut self) -> u64 {
+        let now = Instant::now();
+        for (input, state) in self.buttons.iter().zip(&mut self.button_states) {
+            state.update(input.is_high(), now.as_ticks());
+        }
+        now.as_micros()
     }
 
     /// Read the debounced state from the latest calls to `poll_buttons`.
@@ -210,63 +196,6 @@ impl Board {
             self.boost_enable.set_low();
         }
     }
-}
-
-impl LampDrivers {
-    pub fn set_anode(&mut self, tube: Tube, enabled: bool) {
-        let index = match tube {
-            Tube::N1 => 0,
-            Tube::N2 => 1,
-            Tube::N3 => 2,
-            Tube::N4 => 3,
-        };
-        self.anodes[index].set_level(enabled.into());
-    }
-
-    /// Set a cathode on the shared bus, preserving the other cathode states.
-    pub fn set_cathode(&mut self, cathode: Cathode, enabled: bool) {
-        let mask = cathode_mask(cathode);
-        if enabled {
-            self.cathode_state |= mask;
-        } else {
-            self.cathode_state &= !mask;
-        }
-        self.write_cathodes();
-    }
-
-    pub fn clear_cathodes(&mut self) {
-        self.cathode_state = 0;
-        self.write_cathodes();
-    }
-
-    fn write_cathodes(&mut self) {
-        // Shift the high byte through U13 into U12, then latch both registers.
-        self.cathode_latch.set_low();
-        self.cathode_spi
-            .blocking_write(&self.cathode_state.to_be_bytes())
-            .expect("Rev2 cathode SPI write");
-        self.cathode_latch.set_high();
-        self.cathode_latch.set_low();
-    }
-}
-
-fn cathode_mask(cathode: Cathode) -> u16 {
-    // U13 receives the low byte and U12 receives the high byte.
-    // In each byte, QA is bit 0 and QH is bit 7.
-    let bit = match cathode {
-        Cathode::Zero => 2,
-        Cathode::One => 4,
-        Cathode::Two => 5,
-        Cathode::Three => 3,
-        Cathode::Four => 1,
-        Cathode::Five => 13,
-        Cathode::Six => 11,
-        Cathode::Seven => 9,
-        Cathode::Eight => 10,
-        Cathode::Nine => 12,
-        Cathode::DecimalPoint => 14,
-    };
-    1 << bit
 }
 
 impl LogTransport {

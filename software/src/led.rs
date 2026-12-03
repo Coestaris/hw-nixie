@@ -1,4 +1,4 @@
-//! Status LED blinks and breathing over hardware PWM.
+//! Status LED blinks and breathing.
 
 const BLINK_US: u64 = 25_000;
 const DOUBLE_GAP_US: u64 = 100_000;
@@ -13,14 +13,23 @@ pub enum LedEvent {
     SetBreathe(bool),
 }
 
-#[derive(Default)]
-struct LedIndication {
+pub struct LedIndication<P> {
+    set_duty: P,
     breathe_since_us: Option<u64>,
     blink: Option<Blink>,
 }
 
-impl LedIndication {
-    fn show(&mut self, event: LedEvent, now_us: u64) {
+impl<P: FnMut(u32, u32)> LedIndication<P> {
+    /// Create an indicator whose output accepts a duty numerator and denominator.
+    pub const fn new(set_duty: P) -> Self {
+        Self {
+            set_duty,
+            breathe_since_us: None,
+            blink: None,
+        }
+    }
+
+    pub fn show(&mut self, event: LedEvent, now_us: u64) {
         match event {
             LedEvent::Single | LedEvent::Double => {
                 self.blink = Some(Blink {
@@ -33,6 +42,13 @@ impl LedIndication {
             }
             LedEvent::SetBreathe(false) => self.breathe_since_us = None,
         }
+    }
+
+    /// Apply the current duty and return the next update deadline in microseconds.
+    pub fn update(&mut self, now_us: u64) -> Option<u64> {
+        let (duty, next_us) = self.output(now_us);
+        (self.set_duty)(duty, FULL_DUTY);
+        next_us
     }
 
     /// Return the duty in parts per thousand and the next update time.
@@ -93,60 +109,23 @@ impl Blink {
     }
 }
 
-#[cfg(all(target_arch = "arm", target_os = "none"))]
-mod driver {
-    use embassy_futures::select::{Either, select};
-    use embassy_stm32::{peripherals::TIM1, timer::simple_pwm::SimplePwm};
-    use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
-    use embassy_time::{Duration, Instant, Timer};
-
-    use super::{FULL_DUTY, LedEvent, LedIndication};
-
-    static EVENTS: Channel<CriticalSectionRawMutex, LedEvent, 3> = Channel::new();
-
-    pub async fn show(event: LedEvent) {
-        EVENTS.send(event).await;
-    }
-
-    #[embassy_executor::task]
-    pub async fn run(mut pwm: SimplePwm<'static, TIM1>) {
-        let mut channel = pwm.ch1();
-        let mut led = LedIndication::default();
-        loop {
-            let now = Instant::now();
-            let now_us = now.as_micros();
-            let (duty, next_us) = led.output(now_us);
-            channel.set_duty_cycle_fraction(duty, FULL_DUTY);
-
-            let event = match next_us {
-                Some(next_us) => {
-                    let deadline = now + Duration::from_micros(next_us - now_us);
-                    match select(EVENTS.receive(), Timer::at(deadline)).await {
-                        Either::First(event) => event,
-                        Either::Second(()) => continue,
-                    }
-                }
-                None => EVENTS.receive().await,
-            };
-            led.show(event, Instant::now().as_micros());
-        }
-    }
-}
-
-#[cfg(all(target_arch = "arm", target_os = "none"))]
-pub use driver::{run, show};
-
 #[cfg(test)]
 mod tests {
+    use core::cell::Cell;
+
     use super::{LedEvent, LedIndication};
 
     #[test]
     fn shows_one_or_two_timed_blinks() {
-        let mut led = LedIndication::default();
+        let duty = Cell::new((0, 0));
+        let mut led =
+            LedIndication::new(|numerator, denominator| duty.set((numerator, denominator)));
 
         led.show(LedEvent::Single, 0);
-        assert_eq!(led.output(0), (1_000, Some(25_000)));
-        assert_eq!(led.output(25_000), (0, None));
+        assert_eq!(led.update(0), Some(25_000));
+        assert_eq!(duty.get(), (1_000, 1_000));
+        assert_eq!(led.update(25_000), None);
+        assert_eq!(duty.get(), (0, 1_000));
 
         led.show(LedEvent::Double, 100_000);
         assert_eq!(led.output(100_000), (1_000, Some(125_000)));
@@ -157,7 +136,7 @@ mod tests {
 
     #[test]
     fn breathes_from_zero_to_full_and_back() {
-        let mut led = LedIndication::default();
+        let mut led = LedIndication::new(|_, _| {});
         led.show(LedEvent::SetBreathe(true), 0);
 
         assert_eq!(led.output(0), (0, Some(5_000)));
@@ -173,7 +152,7 @@ mod tests {
 
     #[test]
     fn single_blink_turns_the_led_off_during_breathing() {
-        let mut led = LedIndication::default();
+        let mut led = LedIndication::new(|_, _| {});
         led.show(LedEvent::SetBreathe(true), 0);
         assert_eq!(led.output(1_000_000), (1_000, Some(1_005_000)));
 
@@ -184,7 +163,7 @@ mod tests {
 
     #[test]
     fn double_blink_resumes_breathing_between_dark_pulses() {
-        let mut led = LedIndication::default();
+        let mut led = LedIndication::new(|_, _| {});
         led.show(LedEvent::SetBreathe(true), 0);
         led.show(LedEvent::Double, 1_000_500);
 
