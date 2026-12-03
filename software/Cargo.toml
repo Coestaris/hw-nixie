@@ -3,13 +3,15 @@ name = "hw-nixie-fw"
 version = "0.1.0"
 edition = "2024"
 
+[dependencies]
+chrono = { version = "0.4", default-features = false }
+
 [build-dependencies]
 build-info-build = "0.0.47"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target.'cfg(all(target_arch = "arm", target_os = "none"))'.dependencies]
 build-info = { version = "0.0.47", default-features = false }
-chrono = { version = "0.4", default-features = false }
 cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
 cortex-m-rt = "0.7"
 critical-section = "1.2"

@@ -13,13 +13,29 @@ pub enum LedEvent {
     SetBreathe(bool),
 }
 
+/// Send blink and breathing commands to the LED task.
 pub struct LedIndication<P> {
+    port: P,
+}
+
+impl<P: AsyncFnMut(LedEvent)> LedIndication<P> {
+    pub const fn new(port: P) -> Self {
+        Self { port }
+    }
+
+    pub async fn show(&mut self, event: LedEvent) {
+        (self.port)(event).await;
+    }
+}
+
+/// Time LED effects and apply their PWM duty to the output.
+pub struct LedPattern<P> {
     set_duty: P,
     breathe_since_us: Option<u64>,
     blink: Option<Blink>,
 }
 
-impl<P: FnMut(u32, u32)> LedIndication<P> {
+impl<P: FnMut(u32, u32)> LedPattern<P> {
     /// Create an indicator whose output accepts a duty numerator and denominator.
     pub const fn new(set_duty: P) -> Self {
         Self {
@@ -113,13 +129,12 @@ impl Blink {
 mod tests {
     use core::cell::Cell;
 
-    use super::{LedEvent, LedIndication};
+    use super::{LedEvent, LedPattern};
 
     #[test]
     fn shows_one_or_two_timed_blinks() {
         let duty = Cell::new((0, 0));
-        let mut led =
-            LedIndication::new(|numerator, denominator| duty.set((numerator, denominator)));
+        let mut led = LedPattern::new(|numerator, denominator| duty.set((numerator, denominator)));
 
         led.show(LedEvent::Single, 0);
         assert_eq!(led.update(0), Some(25_000));
@@ -136,7 +151,7 @@ mod tests {
 
     #[test]
     fn breathes_from_zero_to_full_and_back() {
-        let mut led = LedIndication::new(|_, _| {});
+        let mut led = LedPattern::new(|_, _| {});
         led.show(LedEvent::SetBreathe(true), 0);
 
         assert_eq!(led.output(0), (0, Some(5_000)));
@@ -152,7 +167,7 @@ mod tests {
 
     #[test]
     fn single_blink_turns_the_led_off_during_breathing() {
-        let mut led = LedIndication::new(|_, _| {});
+        let mut led = LedPattern::new(|_, _| {});
         led.show(LedEvent::SetBreathe(true), 0);
         assert_eq!(led.output(1_000_000), (1_000, Some(1_005_000)));
 
@@ -163,7 +178,7 @@ mod tests {
 
     #[test]
     fn double_blink_resumes_breathing_between_dark_pulses() {
-        let mut led = LedIndication::new(|_, _| {});
+        let mut led = LedPattern::new(|_, _| {});
         led.show(LedEvent::SetBreathe(true), 0);
         led.show(LedEvent::Double, 1_000_500);
 

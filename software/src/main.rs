@@ -1,14 +1,13 @@
 #![no_std]
 #![no_main]
 
-use core::{fmt::Debug, future::Future};
-
-use chrono::{Datelike, NaiveDateTime, Timelike};
+use chrono::{Datelike, Timelike};
 use defmt::{Debug2Format, info, warn};
+pub use hw_nixie_fw::ports::{RTCPortTrait, VoltagePortTrait};
 use hw_nixie_fw::{
     button::{Button, ButtonEvent, ButtonEventsParser, ButtonPortTrait},
-    led::LedEvent,
-    tube::TubeCathode,
+    led::{LedEvent, LedIndication},
+    tube::{TubeCathode, TubeDynamicIndication},
 };
 
 #[path = "bsp/rev2/startup.rs"]
@@ -18,22 +17,6 @@ const BUTTON_LONG_PRESS_US: u64 = 1_000_000;
 const BUILD_INFO: &str =
     build_info::format!("{} for {} with {} at {}", $, $.target, $.compiler, $.timestamp);
 
-pub trait PortTrait {
-    type RtcError: Debug;
-
-    fn show_led(&mut self, event: LedEvent) -> impl Future<Output = ()>;
-    fn show_tubes(&mut self, cathodes: [TubeCathode; 4]);
-
-    /// Set the nominal boost output in whole volts. Pass `None` to disable it.
-    fn set_boost_v(&mut self, volts: Option<u16>);
-
-    /// Set the boost output using a raw 12-bit DAC code. Pass `None` to disable it.
-    fn set_boost(&mut self, control_code: Option<u16>);
-
-    fn rtc_now(&self) -> Result<NaiveDateTime, Self::RtcError>;
-    fn set_rtc(&mut self, value: NaiveDateTime) -> Result<(), Self::RtcError>;
-}
-
 enum Mode {
     Clock,
     Countdown,
@@ -42,20 +25,33 @@ enum Mode {
     NixieDemo,
 }
 
-pub struct State<B: ButtonPortTrait, P: PortTrait> {
+pub struct State<B: ButtonPortTrait, V: VoltagePortTrait, R: RTCPortTrait, L, T> {
     parser: ButtonEventsParser<B>,
-    port: P,
+    voltage: V,
+    rtc: R,
+    led: LedIndication<L>,
+    display: TubeDynamicIndication<T>,
     mode: Mode,
 
     demo_index: i32,
 }
 
-impl<B: ButtonPortTrait, P: PortTrait> State<B, P> {
-    fn new(buttons_port: B, port: P) -> Self {
+impl<B, V, R, L, T> State<B, V, R, L, T>
+where
+    B: ButtonPortTrait,
+    V: VoltagePortTrait,
+    R: RTCPortTrait,
+    L: AsyncFnMut(LedEvent),
+    T: FnMut([TubeCathode; 4]),
+{
+    fn new(buttons_port: B, voltage: V, rtc: R, led_port: L, tube_port: T) -> Self {
         Self {
             parser: ButtonEventsParser::new(buttons_port, BUTTON_LONG_PRESS_US)
                 .without_long_press_releases(),
-            port,
+            voltage,
+            rtc,
+            led: LedIndication::new(led_port),
+            display: TubeDynamicIndication::new(tube_port),
             mode: Mode::Clock,
             demo_index: 0,
         }
@@ -75,7 +71,7 @@ impl<B: ButtonPortTrait, P: PortTrait> State<B, P> {
     }
 
     fn log_rtc_now(&self) {
-        let value = self.port.rtc_now();
+        let value = self.rtc.rtc_now();
         info!("{=str}", BUILD_INFO);
         match value {
             Ok(now) => info!(
@@ -114,29 +110,29 @@ impl<B: ButtonPortTrait, P: PortTrait> State<B, P> {
                             info!("Entered count down mode");
                             self.mode = Mode::Countdown;
                         }
-                        self.port.show_led(LedEvent::Single).await;
+                        self.led.show(LedEvent::Single).await;
                     }
                     ButtonEvent::LongPressedDouble(Button::Plus, Button::Minus)
                     | ButtonEvent::LongPressedDouble(Button::Minus, Button::Plus) => {
                         info!("Entered time edit mode");
-                        self.port.show_led(LedEvent::Single).await;
-                        self.port.show_led(LedEvent::SetBreathe(true)).await;
+                        self.led.show(LedEvent::Single).await;
+                        self.led.show(LedEvent::SetBreathe(true)).await;
                         self.mode = Mode::SetTime;
                     }
 
                     ButtonEvent::LongPressedDouble(Button::Minus, Button::Set)
                     | ButtonEvent::LongPressedDouble(Button::Set, Button::Minus) => {
                         info!("Entered voltage edit mode");
-                        self.port.show_led(LedEvent::Single).await;
-                        self.port.show_led(LedEvent::SetBreathe(true)).await;
+                        self.led.show(LedEvent::Single).await;
+                        self.led.show(LedEvent::SetBreathe(true)).await;
                         self.mode = Mode::SetVoltage;
                     }
 
                     ButtonEvent::LongPressedDouble(Button::Plus, Button::Set)
                     | ButtonEvent::LongPressedDouble(Button::Set, Button::Plus) => {
                         info!("Entered demo mode");
-                        self.port.show_led(LedEvent::Single).await;
-                        self.port.show_led(LedEvent::SetBreathe(true)).await;
+                        self.led.show(LedEvent::Single).await;
+                        self.led.show(LedEvent::SetBreathe(true)).await;
                         self.mode = Mode::NixieDemo;
                     }
                     _ => {}
@@ -145,15 +141,15 @@ impl<B: ButtonPortTrait, P: PortTrait> State<B, P> {
                 Mode::SetTime => match event {
                     ButtonEvent::Released(Button::Plus) => {
                         self.adjust_time(true).await;
-                        self.port.show_led(LedEvent::Single).await;
+                        self.led.show(LedEvent::Single).await;
                     }
                     ButtonEvent::Released(Button::Minus) => {
                         self.adjust_time(false).await;
-                        self.port.show_led(LedEvent::Single).await;
+                        self.led.show(LedEvent::Single).await;
                     }
                     ButtonEvent::LongPressedSingle(Button::Set) => {
                         info!("Entered clock mode");
-                        self.port.show_led(LedEvent::SetBreathe(false)).await;
+                        self.led.show(LedEvent::SetBreathe(false)).await;
                         self.mode = Mode::Clock;
                     }
                     _ => {}
@@ -162,15 +158,15 @@ impl<B: ButtonPortTrait, P: PortTrait> State<B, P> {
                 Mode::SetVoltage => match event {
                     ButtonEvent::Released(Button::Plus) => {
                         self.adjust_voltage(true).await;
-                        self.port.show_led(LedEvent::Single).await;
+                        self.led.show(LedEvent::Single).await;
                     }
                     ButtonEvent::Released(Button::Minus) => {
                         self.adjust_voltage(false).await;
-                        self.port.show_led(LedEvent::Single).await;
+                        self.led.show(LedEvent::Single).await;
                     }
                     ButtonEvent::LongPressedSingle(Button::Set) => {
                         info!("Entered clock mode");
-                        self.port.show_led(LedEvent::SetBreathe(false)).await;
+                        self.led.show(LedEvent::SetBreathe(false)).await;
                         self.mode = Mode::Clock;
                     }
                     _ => {}
@@ -179,15 +175,15 @@ impl<B: ButtonPortTrait, P: PortTrait> State<B, P> {
                 Mode::NixieDemo => match event {
                     ButtonEvent::Released(Button::Plus) => {
                         self.adjust_demo(true).await;
-                        self.port.show_led(LedEvent::Single).await;
+                        self.led.show(LedEvent::Single).await;
                     }
                     ButtonEvent::Released(Button::Minus) => {
                         self.adjust_demo(false).await;
-                        self.port.show_led(LedEvent::Single).await;
+                        self.led.show(LedEvent::Single).await;
                     }
                     ButtonEvent::LongPressedSingle(Button::Set) => {
                         info!("Entered clock mode");
-                        self.port.show_led(LedEvent::SetBreathe(false)).await;
+                        self.led.show(LedEvent::SetBreathe(false)).await;
                         self.mode = Mode::Clock;
                     }
                     _ => {}
@@ -203,7 +199,7 @@ impl<B: ButtonPortTrait, P: PortTrait> State<B, P> {
             ];
 
             let index = self.demo_index as usize % VARIANTS.len();
-            self.port.show_tubes([
+            self.display.show([
                 TubeCathode::Seven,
                 TubeCathode::Seven,
                 VARIANTS[index][0],

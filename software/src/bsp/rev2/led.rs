@@ -14,17 +14,13 @@ use embassy_stm32::{
 };
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex,
-    channel::{Channel, Receiver, Sender},
+    channel::{Channel, Receiver},
 };
 use embassy_time::{Duration, Instant, Timer};
 
-use crate::led::{LedEvent, LedIndication};
+use crate::led::{LedEvent, LedPattern};
 
 const QUEUE_CAPACITY: usize = 3;
-
-pub struct LedPort {
-    events: Sender<'static, CriticalSectionRawMutex, LedEvent, QUEUE_CAPACITY>,
-}
 
 pub(super) fn init(
     timer: Peri<'static, TIM1>,
@@ -56,19 +52,13 @@ pub(super) fn init(
     pwm
 }
 
-impl LedPort {
-    pub fn start(spawner: Spawner, pwm: SimplePwm<'static, TIM1>) -> Self {
-        static EVENTS: Channel<CriticalSectionRawMutex, LedEvent, QUEUE_CAPACITY> = Channel::new();
+/// Start the PWM task and return a closure that sends LED commands to it.
+pub fn start(spawner: Spawner, pwm: SimplePwm<'static, TIM1>) -> impl AsyncFnMut(LedEvent) {
+    static EVENTS: Channel<CriticalSectionRawMutex, LedEvent, QUEUE_CAPACITY> = Channel::new();
 
-        spawner.spawn(run_led(pwm, EVENTS.receiver()).expect("spawn status LED task"));
-        Self {
-            events: EVENTS.sender(),
-        }
-    }
-
-    pub async fn show(&mut self, event: LedEvent) {
-        self.events.send(event).await;
-    }
+    spawner.spawn(run_led(pwm, EVENTS.receiver()).expect("spawn status LED task"));
+    let events = EVENTS.sender();
+    async move |event| events.send(event).await
 }
 
 #[embassy_executor::task]
@@ -77,12 +67,11 @@ async fn run_led(
     events: Receiver<'static, CriticalSectionRawMutex, LedEvent, QUEUE_CAPACITY>,
 ) {
     let mut channel = pwm.ch1();
-    let mut indication =
-        LedIndication::new(move |duty, max| channel.set_duty_cycle_fraction(duty, max));
+    let mut pattern = LedPattern::new(move |duty, max| channel.set_duty_cycle_fraction(duty, max));
     loop {
         let now = Instant::now();
         let now_us = now.as_micros();
-        let event = match indication.update(now_us) {
+        let event = match pattern.update(now_us) {
             Some(next_us) => {
                 let deadline = now + Duration::from_micros(next_us - now_us);
                 match select(events.receive(), Timer::at(deadline)).await {
@@ -92,6 +81,6 @@ async fn run_led(
             }
             None => events.receive().await,
         };
-        indication.show(event, Instant::now().as_micros());
+        pattern.show(event, Instant::now().as_micros());
     }
 }

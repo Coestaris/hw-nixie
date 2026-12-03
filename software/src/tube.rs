@@ -35,40 +35,37 @@ pub trait TubeMatrixPortTrait {
     fn clear_cathodes(&mut self);
 }
 
-/// Multiplex a tube matrix by driving one tube at a time.
-pub struct TubeDynamicIndication<M> {
-    port: M,
+/// Publish digits to the task that multiplexes the tube matrix.
+pub struct TubeDynamicIndication<P> {
+    port: P,
 }
 
-impl<M: TubeMatrixPortTrait> TubeDynamicIndication<M> {
-    pub const fn new(port: M) -> Self {
+impl<P: FnMut([TubeCathode; 4])> TubeDynamicIndication<P> {
+    pub const fn new(port: P) -> Self {
         Self { port }
     }
 
-    /// Light a cathode on the selected tube continuously.
-    pub fn show_indicator(&mut self, tube: Tube, cathode: TubeCathode) {
-        self.port.clear_cathodes();
-        self.port.set_cathode(cathode, true);
-        self.port.set_anode(tube, true);
+    pub fn show(&mut self, cathodes: [TubeCathode; 4]) {
+        (self.port)(cathodes);
     }
+}
 
-    /// Scan the supplied tube and cathode pairs in order using a delay in microseconds.
-    pub async fn refresh(
-        &mut self,
-        frame: impl IntoIterator<Item = (Tube, TubeCathode)>,
-        mut wait_us: impl AsyncFnMut(u64),
-    ) {
-        self.port.clear_cathodes();
+/// Scan the supplied tube and cathode pairs in order using a delay in microseconds.
+pub async fn scan_frame(
+    port: &mut impl TubeMatrixPortTrait,
+    frame: impl IntoIterator<Item = (Tube, TubeCathode)>,
+    mut wait_us: impl AsyncFnMut(u64),
+) {
+    port.clear_cathodes();
 
-        for (tube, cathode) in frame {
-            // Give the previous tube time to extinguish before enabling the next one.
-            wait_us(50).await;
-            self.port.set_cathode(cathode, true);
-            self.port.set_anode(tube, true);
-            wait_us(3_000).await;
-            self.port.set_anode(tube, false);
-            self.port.set_cathode(cathode, false);
-        }
+    for (tube, cathode) in frame {
+        // Give the previous tube time to extinguish before enabling the next one.
+        wait_us(50).await;
+        port.set_cathode(cathode, true);
+        port.set_anode(tube, true);
+        wait_us(3_000).await;
+        port.set_anode(tube, false);
+        port.set_cathode(cathode, false);
     }
 }
 
@@ -84,7 +81,7 @@ mod tests {
     };
     use std::vec::Vec;
 
-    use super::{Tube, TubeCathode, TubeDynamicIndication, TubeMatrixPortTrait};
+    use super::{Tube, TubeCathode, TubeMatrixPortTrait, scan_frame};
 
     #[derive(Debug, PartialEq, Eq)]
     enum Action {
@@ -117,8 +114,9 @@ mod tests {
         use Action::*;
 
         let actions = RefCell::new(Vec::new());
-        let mut indication = TubeDynamicIndication::new(Recorder(&actions));
-        let mut refresh = pin!(indication.refresh(
+        let mut port = Recorder(&actions);
+        let mut refresh = pin!(scan_frame(
+            &mut port,
             [(Tube::N2, TubeCathode::One), (Tube::N1, TubeCathode::Two)],
             async |us| actions.borrow_mut().push(Wait(us)),
         ));

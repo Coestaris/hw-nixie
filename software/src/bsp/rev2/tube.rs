@@ -12,15 +12,11 @@ use embassy_stm32::{
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::Timer;
 
-use crate::tube::{Tube, TubeCathode, TubeDynamicIndication, TubeMatrixPortTrait};
+use crate::tube::{Tube, TubeCathode, TubeMatrixPortTrait, scan_frame};
 
 static TUBE_EXECUTOR: InterruptExecutor = InterruptExecutor::new();
 
 type DisplayFrame = Signal<CriticalSectionRawMutex, [TubeCathode; 4]>;
-
-pub struct TubeDisplayPort {
-    frame: &'static DisplayFrame,
-}
 
 /// Rev2 tube driver with GPIO anodes and SPI cathodes.
 pub struct TubeMatrixPort {
@@ -62,36 +58,32 @@ fn TIM3() {
     unsafe { TUBE_EXECUTOR.on_interrupt() };
 }
 
-impl TubeDisplayPort {
-    pub fn start(tube_matrix: TubeMatrixPort) -> Self {
-        static FRAME: DisplayFrame = Signal::new();
+/// Start the refresh task and return a closure that publishes its next frame.
+pub fn start(tube_matrix: TubeMatrixPort) -> impl FnMut([TubeCathode; 4]) {
+    static FRAME: DisplayFrame = Signal::new();
 
-        // TIM3's IRQ is dedicated to the display executor. The timer itself stays idle.
-        interrupt::TIM3.set_priority(Priority::P0);
-        let spawner = TUBE_EXECUTOR.start(interrupt::TIM3);
-        spawner.spawn(run_tubes(tube_matrix, &FRAME).expect("spawn tube indication task"));
-        Self { frame: &FRAME }
-    }
-
-    pub fn show(&mut self, cathodes: [TubeCathode; 4]) {
-        self.frame.signal(cathodes);
-    }
+    // TIM3's IRQ is dedicated to the display executor. The timer itself stays idle.
+    interrupt::TIM3.set_priority(Priority::P0);
+    let spawner = TUBE_EXECUTOR.start(interrupt::TIM3);
+    let frame = &FRAME;
+    spawner.spawn(run_tubes(tube_matrix, frame).expect("spawn tube indication task"));
+    move |cathodes| frame.signal(cathodes)
 }
 
 #[embassy_executor::task]
-async fn run_tubes(tube_matrix: TubeMatrixPort, frame: &'static DisplayFrame) {
-    let mut indication = TubeDynamicIndication::new(tube_matrix);
+async fn run_tubes(mut tube_matrix: TubeMatrixPort, frame: &'static DisplayFrame) {
     let mut cathodes = frame.wait().await;
     loop {
         if let Some(next) = frame.try_take() {
             cathodes = next;
         }
         let [_, _, n3, n4] = cathodes;
-        indication
-            .refresh([(Tube::N3, n3), (Tube::N4, n4)], async |us| {
-                Timer::after_micros(us).await
-            })
-            .await;
+        scan_frame(
+            &mut tube_matrix,
+            [(Tube::N3, n3), (Tube::N4, n4)],
+            async |us| Timer::after_micros(us).await,
+        )
+        .await;
     }
 }
 
