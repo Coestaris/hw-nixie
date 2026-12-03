@@ -12,13 +12,18 @@ use embassy_stm32::{
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::Timer;
 
-use crate::tube::{Tube, TubeCathode, TubeDynamicIndication, TubeMatrix};
+use crate::tube::{Tube, TubeCathode, TubeDynamicIndication, TubeMatrixPortTrait};
 
 static TUBE_EXECUTOR: InterruptExecutor = InterruptExecutor::new();
-static FRAME: Signal<CriticalSectionRawMutex, [TubeCathode; 4]> = Signal::new();
+
+type DisplayFrame = Signal<CriticalSectionRawMutex, [TubeCathode; 4]>;
+
+pub struct TubeDisplayPort {
+    frame: &'static DisplayFrame,
+}
 
 /// Rev2 tube driver with GPIO anodes and SPI cathodes.
-pub struct TubePort {
+pub struct TubeMatrixPort {
     anodes: [Output<'static>; 4],
     cathode_spi: Spi<'static, Blocking, Master>,
     cathode_latch: Output<'static>,
@@ -35,13 +40,13 @@ pub(super) fn init(
     sck: Peri<'static, PB13>,
     mosi: Peri<'static, PB15>,
     latch: Peri<'static, PB12>,
-) -> TubePort {
+) -> TubeMatrixPort {
     // SPI defaults to mode 0, MSB first, at 1 MHz. PB12 is the GPIO latch.
     let mut spi_config = SpiConfig::default();
     spi_config.gpio_speed = Speed::Low;
     let cathode_spi = Spi::new_blocking_txonly(spi, sck, mosi, spi_config);
 
-    let mut tube_matrix = TubePort {
+    let mut tube_matrix = TubeMatrixPort {
         anodes,
         cathode_spi,
         cathode_latch: Output::new(latch, Level::Low, Speed::Low),
@@ -57,25 +62,29 @@ fn TIM3() {
     unsafe { TUBE_EXECUTOR.on_interrupt() };
 }
 
-pub(super) fn start(tube_matrix: TubePort) {
-    // TIM3's IRQ is dedicated to the display executor. The timer itself stays idle.
-    interrupt::TIM3.set_priority(Priority::P0);
-    let spawner = TUBE_EXECUTOR.start(interrupt::TIM3);
-    spawner.spawn(run_tubes(tube_matrix).expect("spawn tube indication task"));
-}
+impl TubeDisplayPort {
+    pub fn start(tube_matrix: TubeMatrixPort) -> Self {
+        static FRAME: DisplayFrame = Signal::new();
 
-/// Publish the latest digits for the next complete scan.
-pub fn show_tubes(cathodes: [TubeCathode; 4]) {
-    FRAME.signal(cathodes);
+        // TIM3's IRQ is dedicated to the display executor. The timer itself stays idle.
+        interrupt::TIM3.set_priority(Priority::P0);
+        let spawner = TUBE_EXECUTOR.start(interrupt::TIM3);
+        spawner.spawn(run_tubes(tube_matrix, &FRAME).expect("spawn tube indication task"));
+        Self { frame: &FRAME }
+    }
+
+    pub fn show(&mut self, cathodes: [TubeCathode; 4]) {
+        self.frame.signal(cathodes);
+    }
 }
 
 #[embassy_executor::task]
-async fn run_tubes(tube_matrix: TubePort) {
+async fn run_tubes(tube_matrix: TubeMatrixPort, frame: &'static DisplayFrame) {
     let mut indication = TubeDynamicIndication::new(tube_matrix);
-    let mut cathodes = FRAME.wait().await;
+    let mut cathodes = frame.wait().await;
     loop {
-        if let Some(frame) = FRAME.try_take() {
-            cathodes = frame;
+        if let Some(next) = frame.try_take() {
+            cathodes = next;
         }
         let [_, _, n3, n4] = cathodes;
         indication
@@ -86,7 +95,7 @@ async fn run_tubes(tube_matrix: TubePort) {
     }
 }
 
-impl TubeMatrix for TubePort {
+impl TubeMatrixPortTrait for TubeMatrixPort {
     fn set_anode(&mut self, tube: Tube, enabled: bool) {
         let index = match tube {
             Tube::N1 => 0,
@@ -113,7 +122,7 @@ impl TubeMatrix for TubePort {
     }
 }
 
-impl TubePort {
+impl TubeMatrixPort {
     fn write_cathodes(&mut self) {
         // Shift the high byte through U13 into U12, then latch both registers.
         self.cathode_latch.set_low();

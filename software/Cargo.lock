@@ -535,6 +535,7 @@ dependencies = [
  "bitflags 2.13.2",
  "block-device-driver",
  "cfg-if",
+ "chrono",
  "cortex-m",
  "cortex-m-rt",
  "critical-section",

@@ -9,10 +9,11 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target.'cfg(all(target_arch = "arm", target_os = "none"))'.dependencies]
 build-info = { version = "0.0.47", default-features = false }
+chrono = { version = "0.4", default-features = false }
 cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
 cortex-m-rt = "0.7"
 critical-section = "1.2"
-embassy-stm32 = { version = "0.6.0", features = ["stm32u073cb", "memory-x", "time-driver-any", "unstable-pac"] }
+embassy-stm32 = { version = "0.6.0", features = ["stm32u073cb", "memory-x", "time-driver-any", "unstable-pac", "chrono"] }
 embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "executor-thread", "executor-interrupt"] }
 embassy-futures = "0.1.2"
 embassy-sync = "0.8.0"

@@ -26,7 +26,7 @@ pub enum TubeCathode {
 }
 
 /// Hardware control for tube anodes and the shared cathode bus.
-pub trait TubeMatrix {
+pub trait TubeMatrixPortTrait {
     fn set_anode(&mut self, tube: Tube, enabled: bool);
 
     /// Update one cathode while preserving the other cathode states.
@@ -37,19 +37,19 @@ pub trait TubeMatrix {
 
 /// Multiplex a tube matrix by driving one tube at a time.
 pub struct TubeDynamicIndication<M> {
-    matrix: M,
+    port: M,
 }
 
-impl<M: TubeMatrix> TubeDynamicIndication<M> {
-    pub const fn new(matrix: M) -> Self {
-        Self { matrix }
+impl<M: TubeMatrixPortTrait> TubeDynamicIndication<M> {
+    pub const fn new(port: M) -> Self {
+        Self { port }
     }
 
     /// Light a cathode on the selected tube continuously.
     pub fn show_indicator(&mut self, tube: Tube, cathode: TubeCathode) {
-        self.matrix.clear_cathodes();
-        self.matrix.set_cathode(cathode, true);
-        self.matrix.set_anode(tube, true);
+        self.port.clear_cathodes();
+        self.port.set_cathode(cathode, true);
+        self.port.set_anode(tube, true);
     }
 
     /// Scan the supplied tube and cathode pairs in order using a delay in microseconds.
@@ -58,16 +58,16 @@ impl<M: TubeMatrix> TubeDynamicIndication<M> {
         frame: impl IntoIterator<Item = (Tube, TubeCathode)>,
         mut wait_us: impl AsyncFnMut(u64),
     ) {
-        self.matrix.clear_cathodes();
+        self.port.clear_cathodes();
 
         for (tube, cathode) in frame {
             // Give the previous tube time to extinguish before enabling the next one.
             wait_us(50).await;
-            self.matrix.set_cathode(cathode, true);
-            self.matrix.set_anode(tube, true);
+            self.port.set_cathode(cathode, true);
+            self.port.set_anode(tube, true);
             wait_us(3_000).await;
-            self.matrix.set_anode(tube, false);
-            self.matrix.set_cathode(cathode, false);
+            self.port.set_anode(tube, false);
+            self.port.set_cathode(cathode, false);
         }
     }
 }
@@ -84,7 +84,7 @@ mod tests {
     };
     use std::vec::Vec;
 
-    use super::{Tube, TubeCathode, TubeDynamicIndication, TubeMatrix};
+    use super::{Tube, TubeCathode, TubeDynamicIndication, TubeMatrixPortTrait};
 
     #[derive(Debug, PartialEq, Eq)]
     enum Action {
@@ -96,7 +96,7 @@ mod tests {
 
     struct Recorder<'a>(&'a RefCell<Vec<Action>>);
 
-    impl TubeMatrix for Recorder<'_> {
+    impl TubeMatrixPortTrait for Recorder<'_> {
         fn set_anode(&mut self, tube: Tube, enabled: bool) {
             self.0.borrow_mut().push(Action::SetAnode(tube, enabled));
         }

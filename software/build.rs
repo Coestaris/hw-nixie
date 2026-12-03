@@ -13,7 +13,7 @@ fn main() {
         "build year outside RTC range"
     );
 
-    let compile_date = date.format("(%Y, %-m, %-d, DayOfWeek::%A)").to_string();
+    let compile_date = date.format("(%Y, %-m, %-d)").to_string();
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
     // build-info-build watches all .rs files, including generated ones under target.
     fs::write(out_dir.join("compile_date.inc"), compile_date).expect("write RTC compile date");

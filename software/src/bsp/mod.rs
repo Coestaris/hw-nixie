@@ -1,1 +1,1 @@
-pub mod nixie_rev2;
+pub mod rev2;

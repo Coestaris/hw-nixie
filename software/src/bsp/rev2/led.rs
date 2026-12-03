@@ -12,12 +12,19 @@ use embassy_stm32::{
         simple_pwm::{PwmPin, PwmPinConfig, SimplePwm},
     },
 };
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
+use embassy_sync::{
+    blocking_mutex::raw::CriticalSectionRawMutex,
+    channel::{Channel, Receiver, Sender},
+};
 use embassy_time::{Duration, Instant, Timer};
 
 use crate::led::{LedEvent, LedIndication};
 
-static LED_EVENTS: Channel<CriticalSectionRawMutex, LedEvent, 3> = Channel::new();
+const QUEUE_CAPACITY: usize = 3;
+
+pub struct LedPort {
+    events: Sender<'static, CriticalSectionRawMutex, LedEvent, QUEUE_CAPACITY>,
+}
 
 pub(super) fn init(
     timer: Peri<'static, TIM1>,
@@ -49,16 +56,26 @@ pub(super) fn init(
     pwm
 }
 
-pub(super) fn start(spawner: Spawner, pwm: SimplePwm<'static, TIM1>) {
-    spawner.spawn(run_led(pwm).expect("spawn status LED task"));
-}
+impl LedPort {
+    pub fn start(spawner: Spawner, pwm: SimplePwm<'static, TIM1>) -> Self {
+        static EVENTS: Channel<CriticalSectionRawMutex, LedEvent, QUEUE_CAPACITY> = Channel::new();
 
-pub async fn show_led(event: LedEvent) {
-    LED_EVENTS.send(event).await;
+        spawner.spawn(run_led(pwm, EVENTS.receiver()).expect("spawn status LED task"));
+        Self {
+            events: EVENTS.sender(),
+        }
+    }
+
+    pub async fn show(&mut self, event: LedEvent) {
+        self.events.send(event).await;
+    }
 }
 
 #[embassy_executor::task]
-async fn run_led(mut pwm: SimplePwm<'static, TIM1>) {
+async fn run_led(
+    mut pwm: SimplePwm<'static, TIM1>,
+    events: Receiver<'static, CriticalSectionRawMutex, LedEvent, QUEUE_CAPACITY>,
+) {
     let mut channel = pwm.ch1();
     let mut indication =
         LedIndication::new(move |duty, max| channel.set_duty_cycle_fraction(duty, max));
@@ -68,12 +85,12 @@ async fn run_led(mut pwm: SimplePwm<'static, TIM1>) {
         let event = match indication.update(now_us) {
             Some(next_us) => {
                 let deadline = now + Duration::from_micros(next_us - now_us);
-                match select(LED_EVENTS.receive(), Timer::at(deadline)).await {
+                match select(events.receive(), Timer::at(deadline)).await {
                     Either::First(event) => event,
                     Either::Second(()) => continue,
                 }
             }
-            None => LED_EVENTS.receive().await,
+            None => events.receive().await,
         };
         indication.show(event, Instant::now().as_micros());
     }
