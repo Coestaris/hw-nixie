@@ -18,6 +18,9 @@ pub trait VoltagePortTrait {
 
     /// Set the boost output using a raw 12-bit DAC code. Pass `None` to disable it.
     fn set_boost(&mut self, control_code: Option<u16>);
+    
+    fn max(&self) -> u16;
+    fn min(&self) -> u16;
 }
 
 /// Hardware control for tube anodes and the shared cathode bus.

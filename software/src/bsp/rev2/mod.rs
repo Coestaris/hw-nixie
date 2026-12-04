@@ -127,7 +127,8 @@ impl VoltagePortTrait for VoltageControl {
             // Q1 sinks the current set by the divided DAC voltage and R7 from FB.
             let output_floor = FEEDBACK_V * (1.0 + UPPER_FEEDBACK_OHMS / LOWER_FEEDBACK_OHMS);
             let control_gain = UPPER_FEEDBACK_OHMS * CONTROL_DIVIDER / SENSE_OHMS;
-            let control_v = (f32::from(volts.clamp(120, 180)) - output_floor) / control_gain;
+            let control_v =
+                (f32::from(volts.clamp(self.min(), self.max())) - output_floor) / control_gain;
             (control_v.clamp(0.0, DAC_REFERENCE_V) * DAC_MAX_CODE / DAC_REFERENCE_V + 0.5) as u16
         }));
     }
@@ -141,6 +142,14 @@ impl VoltagePortTrait for VoltageControl {
         } else {
             self.boost_enable.set_low();
         }
+    }
+
+    fn max(&self) -> u16 {
+        180
+    }
+
+    fn min(&self) -> u16 {
+        120
     }
 }
 

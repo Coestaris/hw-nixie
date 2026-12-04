@@ -48,16 +48,16 @@ pub async fn scan_frame(
     frame: impl IntoIterator<Item = (Tube, TubeCathode)>,
     mut wait_us: impl AsyncFnMut(u64),
 ) {
-    port.clear_cathodes();
+    // port.clear_cathodes();
 
     for (tube, cathode) in frame {
         // Give the previous tube time to extinguish before enabling the next one.
-        wait_us(50).await;
+        wait_us(10).await;
         port.set_cathode(cathode, true);
         port.set_anode(tube, true);
-        wait_us(3_000).await;
+        wait_us(1_000).await;
         port.set_anode(tube, false);
-        port.set_cathode(cathode, false);
+        // port.set_cathode(cathode, false);
     }
 }
 

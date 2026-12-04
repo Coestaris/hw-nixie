@@ -14,6 +14,9 @@ const BUTTON_LONG_PRESS_US: u64 = 1_000_000;
 const BUILD_INFO: &str =
     build_info::format!("{} for {} with {} at {}", $, $.target, $.compiler, $.timestamp);
 
+const VOLTAGE_STEP: i16 = 5;
+const INIT_VOLTAGE: u16 = 180;
+
 enum Mode {
     Clock,
     Countdown,
@@ -29,6 +32,8 @@ pub struct State<B: ButtonPortTrait, V: VoltagePortTrait, R: RTCPortTrait, L, T>
     led: LedIndication<L>,
     display: TubeDynamicIndication<T>,
     mode: Mode,
+
+    current_voltage: u16,
 
     demo_index: i32,
 }
@@ -50,6 +55,7 @@ where
             led: LedIndication::new(led_port),
             display: TubeDynamicIndication::new(tube_port),
             mode: Mode::Clock,
+            current_voltage: INIT_VOLTAGE,
             demo_index: 0,
         }
     }
@@ -59,7 +65,14 @@ where
     }
 
     async fn adjust_voltage(&mut self, sign: bool) {
-        info!("Adjusting voltage: {}", sign);
+        self.current_voltage =
+            (self.current_voltage as i16 + if sign { VOLTAGE_STEP } else { -VOLTAGE_STEP }) as u16;
+        self.current_voltage = self
+            .current_voltage
+            .clamp(self.voltage.min(), self.voltage.max());
+
+        info!("Adjusting voltage: {}, {}", sign, self.current_voltage);
+        self.voltage.set_boost_v(Some(self.current_voltage));
     }
 
     async fn adjust_demo(&mut self, sign: bool) {
@@ -85,7 +98,7 @@ where
     }
 
     pub async fn on_start(&mut self) {
-        self.voltage.set_boost_v(Some(200));
+        self.voltage.set_boost_v(Some(self.current_voltage));
         self.display.show([
             TubeCathode::Nine,
             TubeCathode::Nine,
@@ -110,7 +123,7 @@ where
                         self.log_rtc_now()
                     }
                     ButtonEvent::LongPressedSingle(Button::Set) => {
-                        if matches!(self.mode, Mode::SetTime) {
+                        if matches!(self.mode, Mode::Countdown) {
                             info!("Entered clock mode");
                             self.mode = Mode::Clock;
                         } else {

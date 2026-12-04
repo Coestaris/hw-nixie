@@ -99,12 +99,12 @@ impl TubeMatrixPortTrait for TubeMatrixPort {
     }
 
     fn set_cathode(&mut self, cathode: TubeCathode, enabled: bool) {
-        let mask = cathode_mask(cathode);
-        if enabled {
-            self.cathode_state |= mask;
-        } else {
-            self.cathode_state &= !mask;
-        }
+        self.cathode_state = cathode_mask(cathode);
+        // if enabled {
+        //     self.cathode_state |= mask;
+        // } else {
+        //     self.cathode_state &= !mask;
+        // }
         self.write_cathodes();
     }
 
