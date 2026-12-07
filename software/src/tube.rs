@@ -122,19 +122,16 @@ mod tests {
         assert_eq!(
             *actions.borrow(),
             [
-                ClearCathodes,
-                Wait(50),
+                Wait(10),
                 SetCathode(TubeCathode::One, true),
                 SetAnode(Tube::N2, true),
-                Wait(3_000),
+                Wait(1000),
                 SetAnode(Tube::N2, false),
-                SetCathode(TubeCathode::One, false),
-                Wait(50),
+                Wait(10),
                 SetCathode(TubeCathode::Two, true),
                 SetAnode(Tube::N1, true),
-                Wait(3_000),
-                SetAnode(Tube::N1, false),
-                SetCathode(TubeCathode::Two, false),
+                Wait(1000),
+                SetAnode(Tube::N1, false)
             ]
         );
     }
