@@ -98,7 +98,7 @@ impl TubeMatrixPortTrait for TubeMatrixPort {
         self.anodes[index].set_level(enabled.into());
     }
 
-    fn set_cathode(&mut self, cathode: TubeCathode, enabled: bool) {
+    fn set_cathode(&mut self, cathode: TubeCathode, _enabled: bool) {
         self.cathode_state = cathode_mask(cathode);
         // if enabled {
         //     self.cathode_state |= mask;
